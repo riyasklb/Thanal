@@ -42,7 +42,7 @@ class EventCard extends StatelessWidget {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFFF6EEDC), Color(0xFFEBDDBE)],
+                    colors: [Color(0xFFF8ECD8), Color(0xFFF0DDBC)],
                   ),
                 ),
                 child: Column(

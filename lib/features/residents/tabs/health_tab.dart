@@ -120,11 +120,11 @@ class _VitalsSectionState extends State<_VitalsSection> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFBFAF6),
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: Colors.white, width: 1.5),
         boxShadow: const [
-          BoxShadow(color: Color(0x14173D32), blurRadius: 18, offset: Offset(0, 6)),
+          BoxShadow(color: Color(0x141E3D34), blurRadius: 18, offset: Offset(0, 6)),
         ],
       ),
       child: Column(

@@ -52,7 +52,7 @@ class HomeHero extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
-                    colors: [AppColors.ivory, Color(0x00F8F7F2)],
+                    colors: [AppColors.ivory, Color(0x00F7F3EA)],
                     stops: [0.0, 0.42],
                   ),
                 ),
@@ -64,8 +64,8 @@ class HomeHero extends StatelessWidget {
                     end: Alignment.bottomCenter,
                     colors: [
                       AppColors.ivory,
-                      Color(0x00F8F7F2),
-                      Color(0x00F8F7F2),
+                      Color(0x00F7F3EA),
+                      Color(0x00F7F3EA),
                       AppColors.ivory,
                     ],
                     stops: [0.0, 0.12, 0.8, 1.0],

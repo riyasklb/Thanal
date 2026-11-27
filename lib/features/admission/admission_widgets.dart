@@ -4,32 +4,94 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../data/models.dart';
 
-/// Segmented progress for multi-step flows.
+/// Segmented progress with short step names, so people always know where
+/// they are and what comes next.
 class StepBar extends StatelessWidget {
-  const StepBar({super.key, required this.step, required this.count});
+  const StepBar({super.key, required this.step, required this.labels});
 
   final int step;
-  final int count;
+  final List<String> labels;
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     return Semantics(
-      label: 'Step ${step + 1} of $count',
+      label: 'Step ${step + 1} of ${labels.length}: ${labels[step]}',
+      excludeSemantics: true,
       child: Row(
         children: [
-          for (var i = 0; i < count; i++) ...[
+          for (var i = 0; i < labels.length; i++) ...[
             if (i > 0) const SizedBox(width: 6),
             Expanded(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                height: 4,
-                decoration: BoxDecoration(
-                  color: i <= step ? AppColors.primary : AppColors.hairline,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i <= step ? AppColors.primary : AppColors.hairline,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    labels[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.labelSmall?.copyWith(
+                      fontSize: 10.5,
+                      letterSpacing: 0.2,
+                      color: i == step
+                          ? AppColors.forest
+                          : i < step
+                              ? AppColors.textSecondary
+                              : AppColors.muted,
+                      fontWeight: i == step ? FontWeight.w800 : FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Small section heading inside a step, with an optional hint line.
+class StepSection extends StatelessWidget {
+  const StepSection(this.title, {super.key, this.hint, this.trailing});
+
+  final String title;
+  final String? hint;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xl, bottom: AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800, fontSize: 16.5)),
+                if (hint != null) ...[
+                  const SizedBox(height: 2),
+                  Text(hint!,
+                      style: text.bodySmall?.copyWith(fontSize: 12.5)),
+                ],
+              ],
+            ),
+          ),
+          ?trailing,
         ],
       ),
     );
@@ -165,34 +227,60 @@ class ReviewRow extends StatelessWidget {
             ),
           ),
         ),
-        if (!last) const Divider(color: Color(0xFFDCD9CC)),
+        if (!last) const Divider(color: AppColors.hairline),
       ],
     );
   }
 }
 
-/// Free beds to offer by care type (prototype — will come from bed register).
-List<String> bedsFor(CareType? type) {
+/// A free bed offered at admission.
+@immutable
+class BedOption {
+  const BedOption(this.label, this.note);
+  final String label;
+  final String note;
+}
+
+/// Free beds by care type and gender (prototype — will come from the bed
+/// register). Men and women are never offered the same room.
+List<BedOption> bedsFor(CareType? type, String? gender) {
   if (type == null) return const [];
+  final female = gender == 'Female';
   return switch (type) {
-    CareType.children => const [
-        'Lotus dorm · Bed 7',
-        'Banyan dorm · Bed 3',
-        'Jasmine dorm · Bed 9'
-      ],
+    CareType.children => female
+        ? const [
+            BedOption('Lotus dorm · Bed 7', 'Girls · near warden room'),
+            BedOption('Jasmine dorm · Bed 9', 'Girls · ground floor'),
+          ]
+        : const [
+            BedOption('Banyan dorm · Bed 3', 'Boys · near warden room'),
+            BedOption('Banyan dorm · Bed 12', 'Boys · first floor'),
+          ],
     CareType.palliative => const [
-        'Ward 1 · Bed 12',
-        'Ward 3 · Bed 2',
-        'Ward 3 · Bed 5'
+        BedOption('Ward 1 · Bed 12', 'Oxygen point · near nurse station'),
+        BedOption('Ward 3 · Bed 2', 'Air mattress'),
+        BedOption('Ward 3 · Bed 5', 'Window side'),
       ],
-    CareType.specialNeeds => const ['Hostel 1 · Room 8', 'Hostel 2 · Room 3'],
-    CareType.recovery => const ['Unit 2 · Bed 4', 'Unit 2 · Bed 9'],
-    CareType.women => const ['Wing B · Room 6', 'Wing C · Room 11'],
-    CareType.elders => const [
-        'Block A · Room 9',
-        'Block C · Room 14',
-        'Block D · Room 5'
+    CareType.specialNeeds => female
+        ? const [BedOption('Hostel 2 · Room 3', 'Ground floor · ramp access')]
+        : const [BedOption('Hostel 1 · Room 8', 'Ground floor · ramp access')],
+    CareType.recovery => const [
+        BedOption('Unit 2 · Bed 4', 'Counselling block'),
+        BedOption('Unit 2 · Bed 9', 'Counselling block'),
       ],
+    CareType.women => const [
+        BedOption('Wing B · Room 6', 'Women’s wing · ground floor'),
+        BedOption('Wing C · Room 11', 'Women’s wing · first floor'),
+      ],
+    CareType.elders => female
+        ? const [
+            BedOption('Block B · Room 4', 'Women · ground floor'),
+            BedOption('Block C · Room 14', 'Women · lift access'),
+          ]
+        : const [
+            BedOption('Block A · Room 9', 'Men · ground floor'),
+            BedOption('Block D · Room 5', 'Men · lift access'),
+          ],
   };
 }
 

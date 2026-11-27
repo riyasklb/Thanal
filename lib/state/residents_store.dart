@@ -185,4 +185,10 @@ class ResidentsStore extends ChangeNotifier {
 
   Future<Resident> addNote(String id, String text) =>
       _apply(api.addNote(id, text));
+
+  Future<Resident> addAttachments(String id, List<Attachment> files) =>
+      _apply(api.addAttachments(id, files));
+
+  Future<Resident> removeAttachment(String id, String attachmentId) =>
+      _apply(api.removeAttachment(id, attachmentId));
 }

@@ -252,10 +252,20 @@ class SwitchRow extends StatelessWidget {
                   ],
                 ),
               ),
-              Switch.adaptive(
+              // Clear on/off: green with a white thumb when on, a light
+              // track with an outlined grey thumb when off (never "disabled"
+              // looking).
+              Switch(
                 value: value,
                 onChanged: onChanged,
                 activeTrackColor: AppColors.primary,
+                activeThumbColor: AppColors.surface,
+                inactiveTrackColor: AppColors.cream,
+                inactiveThumbColor: AppColors.muted,
+                trackOutlineColor: WidgetStateProperty.resolveWith((s) =>
+                    s.contains(WidgetState.selected)
+                        ? AppColors.primary
+                        : AppColors.muted.withValues(alpha: 0.6)),
               ),
             ],
           ),

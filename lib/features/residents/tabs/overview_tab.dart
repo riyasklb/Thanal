@@ -5,6 +5,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
 import '../../alerts/alert_card.dart';
+import '../sheets/document_sheets.dart';
 import '../widgets/profile_parts.dart';
 
 List<Widget> overviewTab(BuildContext context, Resident r) {
@@ -70,10 +71,11 @@ List<Widget> overviewTab(BuildContext context, Resident r) {
       child: InfoCard(children: [
         FactRow(
           icon: Icons.cake_outlined,
-          label: 'Birthday',
-          value:
-              '${Formatters.fullDate(r.dateOfBirth)}${r.dobApproximate ? ' (approx.)' : ''}'
-              '${bday == 0 ? ' · Today 🎂' : bday <= 30 ? ' · in $bday days' : ''}',
+          label: r.dobApproximate ? 'Born' : 'Birthday',
+          value: r.dobApproximate
+              ? 'Around ${r.dateOfBirth.year} · estimated'
+              : '${Formatters.fullDate(r.dateOfBirth)}'
+                  '${bday == 0 ? ' · Today 🎂' : bday <= 30 ? ' · in $bday days' : ''}',
         ),
         if (r.nativePlace.isNotEmpty)
           FactRow(icon: Icons.home_work_outlined, label: 'Native place', value: r.nativePlace),
@@ -137,6 +139,42 @@ List<Widget> overviewTab(BuildContext context, Resident r) {
               label: 'Guardian',
               value: r.legal!.guardian ?? 'None assigned',
               last: true),
+        ]),
+      ),
+    ProfileSection(
+      title: 'Documents & media',
+      subtitle: r.attachments.isEmpty
+          ? null
+          : '${r.attachments.length} on file · hold a file to remove',
+      actionLabel: 'Add',
+      actionIcon: Icons.add_rounded,
+      onAction: () => showAddDocumentFlow(context, r),
+      child: DocumentsCard(resident: r),
+    ),
+    if (r.belongings.isNotEmpty)
+      ProfileSection(
+        title: 'Belongings',
+        subtitle: 'Handed over on admission · property register',
+        child: InfoCard(children: [
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final b in r.belongings)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: AppColors.cream,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(b, style: text.labelLarge),
+                  ),
+              ],
+            ),
+          ),
         ]),
       ),
   ];

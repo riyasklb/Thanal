@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../data/models.dart';
@@ -31,7 +33,12 @@ class ResidentAvatar extends StatelessWidget {
       size: size,
       ring: ring,
       background: r.careType.tint,
-      image: r.photoUrl == null ? null : ThrottledNetworkImage(r.photoUrl!),
+      image: switch (r.photoUrl) {
+        null => null,
+        // Photo taken on this phone at admission.
+        final p when p.startsWith('/') => FileImage(File(p)),
+        final p => ThrottledNetworkImage(p),
+      },
     );
     if (heroTag != null) avatar = Hero(tag: heroTag!, child: avatar);
     if (!showStatus) return avatar;

@@ -67,7 +67,7 @@ class _AlertCardState extends State<AlertCard> {
         border: Border(left: BorderSide(color: s.color, width: 4)),
         boxShadow: const [
           BoxShadow(
-              color: Color(0x10173D32), blurRadius: 14, offset: Offset(0, 4)),
+              color: Color(0x101E3D34), blurRadius: 14, offset: Offset(0, 4)),
         ],
       ),
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
@@ -268,7 +268,7 @@ class AlertsBanner extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppColors.forest,
+          gradient: AppColors.greenGradient,
           borderRadius: BorderRadius.circular(22),
         ),
         child: Row(

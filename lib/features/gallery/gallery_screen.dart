@@ -302,7 +302,7 @@ class _FeaturedCard extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     stops: [0.45, 1],
-                    colors: [Color(0x00000000), Color(0xCC0E241D)],
+                    colors: [Color(0x00000000), Color(0xCC14291F)],
                   ),
                 ),
               ),

@@ -129,7 +129,7 @@ class _BrandCard extends StatelessWidget {
         gradient: RadialGradient(
           center: Alignment(0, -0.2),
           radius: 0.9,
-          colors: [Color(0xFF2A5A47), AppColors.forest],
+          colors: [AppColors.primary, AppColors.forest],
         ),
       ),
       child: Padding(

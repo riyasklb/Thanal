@@ -22,7 +22,7 @@ class HeroArtPainter extends CustomPainter {
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0xFF1C463A), AppColors.primary],
+        colors: [Color(0xFF244A3F), AppColors.primary],
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, sky);
 
@@ -33,7 +33,7 @@ class HeroArtPainter extends CustomPainter {
       canvas.drawCircle(
           sun, r * scale, Paint()..color = AppColors.gold.withValues(alpha: alpha));
     }
-    canvas.drawCircle(sun, r, Paint()..color = const Color(0xFFD9BE86));
+    canvas.drawCircle(sun, r, Paint()..color = const Color(0xFFE2B66F));
 
     // Birds
     final bird = Paint()
@@ -121,7 +121,7 @@ class HeroArtPainter extends CustomPainter {
       ..lineTo(bottomCenter.dx, bottomCenter.dy - s * 1.08)
       ..lineTo(bottomCenter.dx + s * 0.62, bottomCenter.dy - s * 0.60)
       ..close();
-    canvas.drawPath(roof, Paint()..color = const Color(0xFFB58E57));
+    canvas.drawPath(roof, Paint()..color = const Color(0xFFC98A3D));
     final door = Rect.fromLTWH(bottomCenter.dx - s * 0.11,
         bottomCenter.dy - s * 0.34, s * 0.22, s * 0.34);
     canvas.drawRect(
@@ -133,7 +133,7 @@ class HeroArtPainter extends CustomPainter {
       base,
       base.translate(0, -s * 0.5),
       Paint()
-        ..color = const Color(0xFF173D32)
+        ..color = const Color(0xFF1E3D34)
         ..strokeWidth = 2,
     );
     canvas.drawOval(

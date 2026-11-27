@@ -32,7 +32,7 @@ class HouseStatsCard extends StatelessWidget {
         child: Container(
           height: 104 * scale,
           decoration: BoxDecoration(
-            color: const Color(0xFFFBFAF6),
+            color: AppColors.card,
             borderRadius: BorderRadius.circular(HomeCard.radius),
             border: Border.all(color: AppColors.surface, width: 1.5),
             boxShadow: [
@@ -53,7 +53,8 @@ class HouseStatsCard extends StatelessWidget {
                   child: ClipPath(
                     clipper: _CurveClipper(),
                     child: Container(
-                      color: AppColors.forest,
+                      decoration: const BoxDecoration(
+                          gradient: AppColors.greenGradient),
                       padding: const EdgeInsets.fromLTRB(10, 8, 22, 8),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,

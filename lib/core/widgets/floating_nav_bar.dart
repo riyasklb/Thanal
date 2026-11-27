@@ -74,7 +74,7 @@ class FloatingNavBar extends StatelessWidget {
             Container(
               height: height,
               decoration: BoxDecoration(
-                color: const Color(0xFFFBFAF6),
+                color: AppColors.card,
                 borderRadius: BorderRadius.circular(28),
                 border: Border.all(color: AppColors.surface, width: 1.5),
                 boxShadow: [
@@ -188,7 +188,7 @@ class _CenterButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: const Color(0xFFFBFAF6),
+          color: AppColors.card,
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(

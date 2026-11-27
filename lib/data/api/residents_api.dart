@@ -206,4 +206,32 @@ class ResidentsApi {
       ...r.timeline,
     ]);
   }
+
+  Future<Resident> addAttachments(
+      String residentId, List<Attachment> files) async {
+    await _latency();
+    final r = _get(residentId);
+    return _db[residentId] = r.copyWith(
+      attachments: [...r.attachments, ...files],
+      timeline: [
+        ActivityItem(
+          kind: ActivityKind.note,
+          title: '${files.length} file${files.length == 1 ? '' : 's'} added',
+          detail: files.map((f) => f.category).toSet().join(', '),
+          at: DateTime.now(),
+        ),
+        ...r.timeline,
+      ],
+    );
+  }
+
+  Future<Resident> removeAttachment(String residentId, String attachmentId) async {
+    await _latency();
+    final r = _get(residentId);
+    return _db[residentId] = r.copyWith(
+        attachments: [
+      for (final a in r.attachments)
+        if (a.id != attachmentId) a,
+    ]);
+  }
 }

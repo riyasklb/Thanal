@@ -346,7 +346,7 @@ class _BirthdayStrip extends StatelessWidget {
                               gradient: d == 0
                                   ? const SweepGradient(colors: [
                                       AppColors.gold,
-                                      Color(0xFFE9C46A),
+                                      AppColors.sun,
                                       AppColors.attention,
                                       AppColors.gold,
                                     ])

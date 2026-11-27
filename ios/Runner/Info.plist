@@ -66,5 +66,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo or video of a person or document during admission.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Attach photos, videos and scanned documents to a resident's file.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record sound with videos taken during admission.</string>
 </dict>
 </plist>

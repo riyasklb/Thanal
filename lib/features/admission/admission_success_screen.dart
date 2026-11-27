@@ -10,21 +10,19 @@ class AdmissionSuccessScreen extends StatelessWidget {
   const AdmissionSuccessScreen({
     super.key,
     required this.resident,
-    required this.doctorReview,
+    required this.nextSteps,
   });
 
   final Resident resident;
-  final bool doctorReview;
+
+  /// Follow-up tasks created by the admission (doctor, missing papers…).
+  final List<String> nextSteps;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final steps = [
-      if (doctorReview) 'Doctor review added to the next ward round',
-      'Care plan draft due within 7 days',
-      'Add a photo and documents (with consent)',
-      if (resident.careType.isMinor) 'Next CWC review in 14 days',
-    ];
+    final steps = nextSteps;
+    final inHospital = resident.status == ResidentStatus.hospital;
 
     return Scaffold(
       backgroundColor: AppColors.ivory,
@@ -61,7 +59,9 @@ class AdmissionSuccessScreen extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                '${resident.displayName} is now settled in ${resident.room}.',
+                inHospital
+                    ? '${resident.displayName} is registered. Their bed in ${resident.room} is kept while they are in hospital.'
+                    : '${resident.displayName} is now settled in ${resident.room}.',
                 style: text.bodyLarge,
                 textAlign: TextAlign.center,
               ),

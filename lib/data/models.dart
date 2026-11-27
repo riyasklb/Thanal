@@ -234,6 +234,51 @@ class ApprovedVisitor {
   final bool isGuardian;
 }
 
+/// What an attachment is, so it can be shown and opened correctly.
+enum AttachmentKind {
+  photo('Photo', Icons.image_outlined),
+  video('Video', Icons.videocam_outlined),
+  document('Document', Icons.description_outlined);
+
+  const AttachmentKind(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+/// A file kept in a resident's record — referral letters, CWC orders,
+/// ID proof, medical papers, arrival photos and videos.
+///
+/// Files stay on the device in this prototype; a real backend would upload
+/// them and keep only the URL here.
+@immutable
+class Attachment {
+  const Attachment({
+    required this.id,
+    required this.category,
+    required this.kind,
+    required this.path,
+    required this.name,
+    required this.addedAt,
+    this.sizeBytes = 0,
+  });
+
+  final String id;
+
+  /// e.g. "CWC order", "Police letter", "ID proof", "Arrival video".
+  final String category;
+  final AttachmentKind kind;
+  final String path;
+  final String name;
+  final DateTime addedAt;
+  final int sizeBytes;
+
+  String get sizeLabel {
+    if (sizeBytes <= 0) return '';
+    if (sizeBytes < 1024 * 1024) return '${(sizeBytes / 1024).round()} KB';
+    return '${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+}
+
 enum VisitPurpose {
   family('Family visit', Icons.family_restroom_outlined),
   medical('Medical', Icons.medical_services_outlined),
@@ -312,6 +357,8 @@ class Resident {
     this.vitalsHistory = const [],
     this.legal,
     this.timeline = const [],
+    this.attachments = const [],
+    this.belongings = const [],
   });
 
   final String id;
@@ -343,6 +390,12 @@ class Resident {
   final List<Vitals> vitalsHistory;
   final LegalInfo? legal;
   final List<ActivityItem> timeline;
+
+  /// Documents, photos and videos on file.
+  final List<Attachment> attachments;
+
+  /// Property register — items and cash handed over on admission.
+  final List<String> belongings;
 
   int ageOn(DateTime now) {
     var a = now.year - dateOfBirth.year;
@@ -381,7 +434,11 @@ class Resident {
   Visit? get lastVisit => visits.isEmpty ? null : visits.first;
 
   /// Days until the next birthday (0 = today).
+  /// Days until the next birthday. When the birth date is only an
+  /// estimate (age guessed at admission) there is no real birthday to
+  /// celebrate, so this returns a large number and birthday features skip it.
   int daysToBirthday(DateTime now) {
+    if (dobApproximate) return 9999;
     final today = DateTime(now.year, now.month, now.day);
     var next = DateTime(now.year, dateOfBirth.month, dateOfBirth.day);
     if (next.isBefore(today)) {
@@ -401,6 +458,7 @@ class Resident {
     List<Visit>? visits,
     List<Vitals>? vitalsHistory,
     List<ActivityItem>? timeline,
+    List<Attachment>? attachments,
   }) =>
       Resident(
         id: id,
@@ -428,6 +486,8 @@ class Resident {
         vitalsHistory: vitalsHistory ?? this.vitalsHistory,
         legal: legal,
         timeline: timeline ?? this.timeline,
+        attachments: attachments ?? this.attachments,
+        belongings: belongings,
       );
 }
 

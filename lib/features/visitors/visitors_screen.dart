@@ -137,7 +137,10 @@ class _HistoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final v = visit;
-    return ListTile(
+    // Transparent Material so ink splashes draw on the card behind.
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
       onTap: () => ResidentProfileScreen.open(context, resident.id, tab: 2),
       leading: ResidentAvatar(resident: resident, size: 40),
       title: Text('${v.visitorName} → ${resident.displayName}',
@@ -149,6 +152,7 @@ class _HistoryTile extends StatelessWidget {
           '${v.checkOut == null ? '' : ' · ${Formatters.duration(v.duration)}'}'
           ' · ${v.purpose.label}',
           style: text.bodySmall?.copyWith(fontSize: 12)),
+    ),
     );
   }
 }

@@ -265,7 +265,7 @@ class _QuickAction extends StatelessWidget {
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                      color: Color(0x14173D32),
+                      color: Color(0x141E3D34),
                       blurRadius: 10,
                       offset: Offset(0, 3)),
                 ],

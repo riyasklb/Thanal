@@ -98,7 +98,7 @@ class _BirthdayCard extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: today
               ? const LinearGradient(
-                  colors: [Color(0xFFF6EEDC), Color(0xFFFBF7EE)],
+                  colors: [Color(0xFFF8ECD8), Color(0xFFFCF6EA)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight)
               : null,

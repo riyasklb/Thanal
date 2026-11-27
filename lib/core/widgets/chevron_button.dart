@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_colors.dart';
+
 /// The one "go" affordance used across Home cards — same size, colour and
 /// shape everywhere so the screen reads as one system.
 class ChevronButton extends StatelessWidget {
@@ -13,11 +15,11 @@ class ChevronButton extends StatelessWidget {
       width: size,
       height: size,
       decoration: const BoxDecoration(
-        color: Color(0xFFF2E8D5),
+        color: AppColors.sand,
         shape: BoxShape.circle,
       ),
       child: Icon(Icons.chevron_right_rounded,
-          size: size * 0.62, color: const Color(0xFF252B27)),
+          size: size * 0.62, color: AppColors.charcoal),
     );
   }
 }
@@ -27,12 +29,12 @@ abstract final class HomeCard {
   static const radius = 22.0;
 
   static BoxDecoration decoration() => BoxDecoration(
-        color: const Color(0xFFFBFAF6),
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: Colors.white, width: 1.5),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x14173D32),
+            color: Color(0x141E3D34),
             blurRadius: 18,
             offset: Offset(0, 6),
           ),

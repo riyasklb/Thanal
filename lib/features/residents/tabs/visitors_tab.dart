@@ -215,8 +215,8 @@ class _LiveVisitState extends State<_LiveVisit> {
               label: const Text('Check out'),
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(46),
-                backgroundColor: AppColors.gold,
-                foregroundColor: AppColors.forest,
+                backgroundColor: AppColors.sun,
+                foregroundColor: AppColors.charcoal,
                 shape: const StadiumBorder(),
                 textStyle: text.labelLarge,
               ),

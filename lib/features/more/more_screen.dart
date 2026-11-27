@@ -8,6 +8,7 @@ import '../../core/widgets/icon_badge.dart';
 import '../../core/widgets/monogram_avatar.dart';
 import '../../core/widgets/pressable.dart';
 import '../../data/care_repository.dart';
+import '../visitors/visitors_screen.dart';
 
 class _Module {
   const _Module(this.title, this.subtitle, this.icon, this.tint, this.accent);
@@ -33,7 +34,7 @@ const _groups = <(String, List<_Module>)>[
         Icons.self_improvement_outlined, AppColors.sage, AppColors.forest),
   ]),
   ('People', [
-    _Module('Visitors', 'Approved visitors, gate check-in, history',
+    _Module('Visitors', 'Family, donors, meal sponsors, groups',
         Icons.how_to_reg_outlined, AppColors.sage, AppColors.primary),
     _Module('Staff & Shifts', 'Rosters, handover notes, attendance',
         Icons.badge_outlined, AppColors.mist, AppColors.info),
@@ -186,7 +187,10 @@ class _ModuleRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Pressable(
-      onTap: () => showSoon(context, module.title),
+      onTap: () => switch (module.title) {
+        'Visitors' => VisitorsScreen.open(context),
+        _ => showSoon(context, module.title),
+      },
       pressedScale: 0.985,
       semanticLabel: '${module.title}. ${module.subtitle}',
       child: Padding(

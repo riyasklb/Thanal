@@ -12,6 +12,9 @@ abstract final class Formatters {
     final diff = today.difference(d).inDays;
     if (diff == 0) return 'Today';
     if (diff == 1) return 'Yesterday';
+    if (diff == -1) return 'Tomorrow';
+    // Within the coming week, the weekday reads better than a date.
+    if (diff < -1 && diff > -7) return dayDate(date);
     return '${date.day} ${_months[date.month - 1]}';
   }
 

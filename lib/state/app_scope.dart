@@ -3,20 +3,28 @@ import 'package:flutter/widgets.dart';
 import '../data/admission_draft.dart';
 import '../data/care_repository.dart';
 import '../data/models.dart';
+import 'guests_store.dart';
 import 'residents_store.dart';
 
 /// App-wide state: residents (via [ResidentsStore] over the dummy API),
 /// the admission draft, and the house repository.
 class AppState extends ChangeNotifier {
-  AppState({CareRepository? repository, ResidentsStore? store})
+  AppState(
+      {CareRepository? repository, ResidentsStore? store, GuestsStore? guests})
       : repository = repository ?? CareRepository(),
-        store = store ?? ResidentsStore() {
+        store = store ?? ResidentsStore(),
+        guests = guests ?? GuestsStore() {
     this.store.addListener(notifyListeners);
+    this.guests.addListener(notifyListeners);
     this.store.load();
+    this.guests.load();
   }
 
   final CareRepository repository;
   final ResidentsStore store;
+
+  /// Guests, donors, sponsors and groups visiting the house.
+  final GuestsStore guests;
 
   List<Resident> get residents => store.items;
 
@@ -52,7 +60,9 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     store.removeListener(notifyListeners);
+    guests.removeListener(notifyListeners);
     store.dispose();
+    guests.dispose();
     super.dispose();
   }
 }

@@ -49,6 +49,13 @@ class _CheckInFlowState extends State<_CheckInFlow> {
   final _relation = TextEditingController();
   final _notes = TextEditingController();
   VisitPurpose _purpose = VisitPurpose.family;
+  bool _idSeen = false;
+
+  /// Visiting hours at Gandhibhavan: 10:00 AM – 5:30 PM.
+  static bool _withinHours(DateTime t) {
+    final m = t.hour * 60 + t.minute;
+    return m >= 10 * 60 && m <= 17 * 60 + 30;
+  }
 
   @override
   void dispose() {
@@ -110,7 +117,10 @@ class _CheckInFlowState extends State<_CheckInFlow> {
     final name = _someoneElse ? _name.text.trim() : _visitor?.name ?? '';
     final relation =
         _someoneElse ? _relation.text.trim() : _visitor?.relation ?? '';
-    final ready = name.isNotEmpty && relation.isNotEmpty && !blocked;
+    final ready = name.isNotEmpty &&
+        relation.isNotEmpty &&
+        !blocked &&
+        (!_someoneElse || _idSeen);
 
     if (r.activeVisit != null) {
       return _Notice(
@@ -136,6 +146,28 @@ class _CheckInFlowState extends State<_CheckInFlow> {
                 _visitor = null;
               }),
               child: const Text('Change'),
+            ),
+          ),
+        if (!_withinHours(DateTime.now()))
+          const Padding(
+            padding: EdgeInsets.only(bottom: AppSpacing.sm),
+            child: _Notice(
+              icon: Icons.schedule_rounded,
+              color: AppColors.warning,
+              background: AppColors.warningSoft,
+              text:
+                  'Outside visiting hours (10 AM – 5:30 PM). Allow only with the duty in-charge’s permission.',
+            ),
+          ),
+        if (r.careType == CareType.palliative)
+          const Padding(
+            padding: EdgeInsets.only(bottom: AppSpacing.sm),
+            child: _Notice(
+              icon: Icons.bed_outlined,
+              color: AppColors.info,
+              background: AppColors.infoSoft,
+              text:
+                  'Bedside visit — two people at a time, quiet voices, wash hands before going in.',
             ),
           ),
         const SizedBox(height: AppSpacing.xs),
@@ -188,7 +220,18 @@ class _CheckInFlowState extends State<_CheckInFlow> {
           }),
         ),
         if (_someoneElse) ...[
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.xs),
+          CheckboxListTile(
+            value: _idSeen,
+            onChanged: (v) => setState(() => _idSeen = v ?? false),
+            activeColor: AppColors.forest,
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text('ID proof seen',
+                style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+            subtitle: Text('Aadhaar, voter ID or driving licence — required for anyone not on the approved list.',
+                style: text.bodySmall),
+          ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -253,7 +296,10 @@ class _CheckInFlowState extends State<_CheckInFlow> {
                         visitorName: name,
                         relation: relation,
                         purpose: _purpose,
-                        notes: _notes.text.trim(),
+                        notes: [
+                          if (_someoneElse) 'ID proof seen',
+                          _notes.text.trim(),
+                        ].where((n) => n.isNotEmpty).join(' · '),
                       );
                   if (mounted) {
                     Navigator.pop(context);

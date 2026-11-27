@@ -6,7 +6,7 @@ import '../../core/utils/feedback.dart';
 import '../../core/widgets/pressable.dart';
 import '../admission/admission_screen.dart';
 import '../medication/medication_round_screen.dart';
-import '../residents/sheets/visitor_sheets.dart';
+import '../visitors/guest_sheets.dart';
 
 class _Capture {
   const _Capture(this.label, this.icon, this.tint, this.accent);
@@ -71,7 +71,7 @@ Future<void> showQuickCapture(BuildContext context) {
                               case 'Medication':
                                 MedicationRoundScreen.open(context);
                               case 'Visitor':
-                                showCheckInSheet(context);
+                                showCheckInChooser(context);
                               default:
                                 showSoon(context, item.label);
                             }

@@ -140,8 +140,9 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
                     ),
                     _HeaderButton(
                       icon: Icons.badge_outlined,
-                      label: 'Visitors log',
-                      badge: store.visitsInProgress.length,
+                      label: 'Visitors',
+                      badge: store.visitsInProgress.length +
+                          AppScope.of(context).guests.inHouse.length,
                       onTap: () => VisitorsScreen.open(context),
                     ),
                     const SizedBox(width: 8),

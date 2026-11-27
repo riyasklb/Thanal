@@ -5,19 +5,26 @@ import '../data/care_repository.dart';
 import '../data/models.dart';
 import 'guests_store.dart';
 import 'residents_store.dart';
+import 'staff_store.dart';
 
 /// App-wide state: residents (via [ResidentsStore] over the dummy API),
 /// the admission draft, and the house repository.
 class AppState extends ChangeNotifier {
   AppState(
-      {CareRepository? repository, ResidentsStore? store, GuestsStore? guests})
+      {CareRepository? repository,
+      ResidentsStore? store,
+      GuestsStore? guests,
+      StaffStore? staff})
       : repository = repository ?? CareRepository(),
         store = store ?? ResidentsStore(),
-        guests = guests ?? GuestsStore() {
+        guests = guests ?? GuestsStore(),
+        staff = staff ?? StaffStore() {
     this.store.addListener(notifyListeners);
     this.guests.addListener(notifyListeners);
+    this.staff.addListener(notifyListeners);
     this.store.load();
     this.guests.load();
+    this.staff.load();
   }
 
   final CareRepository repository;
@@ -25,6 +32,9 @@ class AppState extends ChangeNotifier {
 
   /// Guests, donors, sponsors and groups visiting the house.
   final GuestsStore guests;
+
+  /// The house team, department by department.
+  final StaffStore staff;
 
   List<Resident> get residents => store.items;
 
@@ -61,8 +71,10 @@ class AppState extends ChangeNotifier {
   void dispose() {
     store.removeListener(notifyListeners);
     guests.removeListener(notifyListeners);
+    staff.removeListener(notifyListeners);
     store.dispose();
     guests.dispose();
+    staff.dispose();
     super.dispose();
   }
 }

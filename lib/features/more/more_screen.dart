@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/theme/app_typography.dart';
 import '../../core/utils/feedback.dart';
 import '../../core/widgets/floating_nav_bar.dart';
 import '../../core/widgets/icon_badge.dart';
@@ -9,6 +10,7 @@ import '../../core/widgets/monogram_avatar.dart';
 import '../../core/widgets/pressable.dart';
 import '../../data/care_repository.dart';
 import '../donors/donors_screen.dart';
+import '../staff/staff_screen.dart';
 import '../visitors/visitors_screen.dart';
 
 class _Module {
@@ -37,7 +39,7 @@ const _groups = <(String, List<_Module>)>[
   ('People', [
     _Module('Visitors', 'Family, donors, meal sponsors, groups',
         Icons.how_to_reg_outlined, AppColors.sage, AppColors.primary),
-    _Module('Staff & Shifts', 'Rosters, handover notes, attendance',
+    _Module('Staff', 'Departments, jobs and contacts',
         Icons.badge_outlined, AppColors.mist, AppColors.info),
     _Module('Volunteers & Interns', 'Fellowship, internships, visits',
         Icons.diversity_3_outlined, AppColors.sand, AppColors.goldDeep),
@@ -101,7 +103,8 @@ class MoreScreen extends StatelessWidget {
                 ],
                 Semantics(
                   header: true,
-                  child: Text('Menu', style: text.displaySmall),
+                  child: Text(standalone ? 'Menu' : 'Profile',
+                      style: AppTypography.serif(30, height: 1.1)),
                 ),
               ],
             ),
@@ -191,6 +194,7 @@ class _ModuleRow extends StatelessWidget {
       onTap: () => switch (module.title) {
         'Visitors' => VisitorsScreen.open(context),
         'Donations & Sponsors' => DonorsScreen.open(context),
+        'Staff' => StaffScreen.open(context),
         _ => showSoon(context, module.title),
       },
       pressedScale: 0.985,

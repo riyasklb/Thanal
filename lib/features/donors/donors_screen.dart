@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/theme/app_typography.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/form_fields.dart';
 import '../../core/widgets/pressable.dart';
@@ -75,8 +76,8 @@ class _DonorsScreenState extends State<DonorsScreen> {
               bottom: MediaQuery.paddingOf(context).bottom + 100),
           children: [
             PageHeader(
-              title: 'Donors',
-              subtitle: '${guests.donors.length} saved profiles · well-wishers',
+              title: 'Donations',
+              subtitle: '${guests.donors.length} donor profiles · well-wishers',
               trailing: IconButton(
                 tooltip: 'New profile',
                 onPressed: () async {
@@ -94,10 +95,39 @@ class _DonorsScreenState extends State<DonorsScreen> {
                     color: AppColors.forest),
               ),
             ),
+            if (_query.isEmpty && _filter == _Filter.all) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                child: _MonthCard(
+                  total: guests.receivedThisMonth(now),
+                  count: guests.gifts
+                      .where((g) =>
+                          g.checkIn!.year == now.year &&
+                          g.checkIn!.month == now.month)
+                      .length,
+                  month: now.month,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
+                child: Text('LATEST DONATIONS', style: text.labelSmall),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: InfoCard(children: [
+                  for (final (i, g) in guests.gifts.take(5).indexed)
+                    _GiftRow(gift: g, last: i == 4 || i == guests.gifts.length - 1),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 26, 20, 0),
+                child: Text('DONORS', style: text.labelSmall),
+              ),
+            ],
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
               child: AppTextField(
-                label: 'Search',
+                label: 'Find a donor',
                 hint: 'Name, phone, group or place',
                 prefixIcon: Icons.search_rounded,
                 onChanged: (v) => setState(() => _query = v),
@@ -196,21 +226,6 @@ class _DonorsScreenState extends State<DonorsScreen> {
                     );
                   },
                 ),
-              ),
-            ],
-            if (_query.isEmpty && _filter == _Filter.all) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
-                child: Text(
-                    'RECEIVED · ${Formatters.monthsShort[now.month - 1].toUpperCase()} · ${inRupees(guests.receivedThisMonth(now))}',
-                    style: text.labelSmall),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: InfoCard(children: [
-                  for (final (i, g) in guests.gifts.take(5).indexed)
-                    _GiftRow(gift: g, last: i == 4 || i == guests.gifts.length - 1),
-                ]),
               ),
             ],
             Padding(
@@ -389,6 +404,47 @@ class _GiftRow extends StatelessWidget {
         ),
         if (!last) const Divider(indent: 66, endIndent: 14, height: 1),
       ],
+    );
+  }
+}
+
+/// Big summary of this month's money.
+class _MonthCard extends StatelessWidget {
+  const _MonthCard(
+      {required this.total, required this.count, required this.month});
+  final int total;
+  final int count;
+  final int month;
+
+  static const _months = [
+    'January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      decoration: BoxDecoration(
+        gradient: AppColors.greenGradient,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('RECEIVED IN ${_months[month - 1].toUpperCase()}',
+              style: text.labelSmall?.copyWith(color: AppColors.sun)),
+          const SizedBox(height: 6),
+          Text(inRupees(total),
+              style: AppTypography.serif(38,
+                  color: AppColors.ivory, height: 1.05)),
+          const SizedBox(height: 4),
+          Text('$count donation${count == 1 ? '' : 's'} this month · money, meals and things',
+              style: text.bodySmall?.copyWith(
+                  color: AppColors.ivory.withValues(alpha: 0.8))),
+        ],
+      ),
     );
   }
 }

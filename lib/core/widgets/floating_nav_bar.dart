@@ -17,7 +17,7 @@ class NavDestination {
   final IconData activeIcon;
 }
 
-/// Light floating navigation capsule with a raised forest "lotus" button
+/// Light floating navigation capsule with a raised forest donate button
 /// in the middle. Respects the bottom safe area; targets ≥ 56 pt.
 class FloatingNavBar extends StatelessWidget {
   const FloatingNavBar({
@@ -211,7 +211,8 @@ class _CenterButton extends StatelessWidget {
             },
             child: const SizedBox.square(
               dimension: FloatingNavBar._centerSize - 8,
-              child: Icon(Icons.spa_outlined, size: 26, color: AppColors.gold),
+              child: Icon(Icons.volunteer_activism_outlined,
+                  size: 26, color: AppColors.gold),
             ),
           ),
         ),

@@ -31,7 +31,7 @@ Future<void> showDonationSheet(BuildContext context, {Donor? donor}) =>
     showAppSheet<void>(
       context,
       title: 'Record a donation',
-      subtitle: 'Money or things that came without a visit',
+      subtitle: 'Money, a meal sponsorship or things received',
       builder: (_) => _DonationForm(donor: donor),
     );
 

@@ -305,33 +305,40 @@ class _HeaderAction extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
 
+  // The whole column (circle and label) is one tap target.
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      excludeSemantics: true,
       child: Opacity(
         opacity: enabled ? 1 : 0.4,
-        child: Column(
-          children: [
-            Material(
-              color: AppColors.ivory.withValues(alpha: 0.14),
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: onTap,
-                child: SizedBox(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Column(
+              children: [
+                Container(
                   width: 52,
                   height: 52,
+                  decoration: BoxDecoration(
+                    color: AppColors.ivory.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
                   child: Icon(icon, color: AppColors.sun),
                 ),
-              ),
+                const SizedBox(height: 6),
+                Text(label,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: AppColors.ivory, fontSize: 12)),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text(label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: AppColors.ivory, fontSize: 12)),
-          ],
+          ),
         ),
       ),
     );

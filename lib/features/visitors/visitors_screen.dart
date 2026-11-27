@@ -11,6 +11,8 @@ import '../../core/widgets/resident_avatar.dart';
 import '../../data/guests/guest_visit.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
+import '../donors/donor_profile_screen.dart';
+import '../donors/donors_screen.dart';
 import '../residents/resident_profile_screen.dart';
 import '../residents/sheets/visitor_sheets.dart';
 import '../residents/widgets/profile_parts.dart';
@@ -82,15 +84,33 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
             PageHeader(
               title: 'Visitors',
               subtitle: 'Gate & reception · ${Formatters.dayDate(now)}',
-              trailing: IconButton(
-                tooltip: 'Book a visit',
-                onPressed: () => showGuestSheet(context, booking: true),
-                style: IconButton.styleFrom(
-                  backgroundColor: AppColors.cream,
-                  minimumSize: const Size(AppSpacing.minTouch, AppSpacing.minTouch),
-                ),
-                icon: const Icon(Icons.event_available_outlined,
-                    color: AppColors.forest),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Donors',
+                    onPressed: () => DonorsScreen.open(context),
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.cream,
+                      minimumSize:
+                          const Size(AppSpacing.minTouch, AppSpacing.minTouch),
+                    ),
+                    icon: const Icon(Icons.volunteer_activism_outlined,
+                        color: AppColors.forest),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: 'Book a visit',
+                    onPressed: () => showGuestSheet(context, booking: true),
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.cream,
+                      minimumSize:
+                          const Size(AppSpacing.minTouch, AppSpacing.minTouch),
+                    ),
+                    icon: const Icon(Icons.event_available_outlined,
+                        color: AppColors.forest),
+                  ),
+                ],
               ),
             ),
             Padding(
@@ -451,16 +471,22 @@ class _GuestNowCard extends StatelessWidget {
               _PurposeBadge(g.purpose),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: g.donorId == null
+                      ? null
+                      : () => DonorProfileScreen.open(context, g.donorId!),
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(g.who,
+                    _DonorName(g,
                         style: text.titleSmall
                             ?.copyWith(fontWeight: FontWeight.w700, fontSize: 15)),
                     Text(
                         '${g.purpose.label}${g.groupSize > 1 ? ' · ${g.groupSize} people' : ''}',
                         style: text.bodySmall?.copyWith(fontSize: 12.5)),
                   ],
+                ),
                 ),
               ),
               Container(
@@ -713,7 +739,11 @@ class _GuestHistoryTile extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final g = guest;
     final canThank = g.phone.length == 10 && !g.thanked;
-    return Padding(
+    return InkWell(
+      onTap: g.donorId == null
+          ? null
+          : () => DonorProfileScreen.open(context, g.donorId!),
+      child: Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -724,7 +754,7 @@ class _GuestHistoryTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(g.who,
+                _DonorName(g,
                     style: text.labelLarge?.copyWith(fontSize: 14)),
                 Text(g.summary,
                     maxLines: 2,
@@ -765,6 +795,7 @@ class _GuestHistoryTile extends StatelessWidget {
             ),
         ],
       ),
+    ),
     );
   }
 }
@@ -927,6 +958,29 @@ class _LiveRow extends StatelessWidget {
           ),
         ),
         if (!last) const Divider(indent: 70, endIndent: 14),
+      ],
+    );
+  }
+}
+
+/// Guest name, with a small marker when they have a donor profile.
+class _DonorName extends StatelessWidget {
+  const _DonorName(this.guest, {this.style});
+  final GuestVisit guest;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (guest.donorId == null) return Text(guest.who, style: style);
+    return Row(
+      children: [
+        Flexible(
+          child: Text(guest.who,
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+        ),
+        const SizedBox(width: 4),
+        const Icon(Icons.chevron_right_rounded,
+            size: 18, color: AppColors.primary),
       ],
     );
   }

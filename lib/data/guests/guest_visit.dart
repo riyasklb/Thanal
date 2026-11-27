@@ -65,7 +65,15 @@ enum MealSlot {
   final int minute;
 }
 
-enum PayMode { cash, upi, cheque }
+enum PayMode {
+  cash('Cash'),
+  upi('UPI'),
+  cheque('Cheque'),
+  bank('Bank transfer');
+
+  const PayMode(this.label);
+  final String label;
+}
 
 /// A guest or group visiting the house (donor, sponsor, volunteer…), either
 /// booked in advance or walking in at the gate.
@@ -95,6 +103,9 @@ class GuestVisit {
     this.photoConsent = false,
     this.notes = '',
     this.thanked = false,
+    this.donorId,
+    this.inPerson = true,
+    this.reference = '',
   });
 
   final String id;
@@ -129,6 +140,16 @@ class GuestVisit {
   final bool photoConsent;
   final String notes;
   final bool thanked;
+
+  /// Linked donor profile, if one was saved (with permission).
+  final String? donorId;
+
+  /// False for a gift that arrived without a visit (UPI, bank transfer,
+  /// cheque by post, a shop delivering rice…). Never shown at the gate.
+  final bool inPerson;
+
+  /// UTR / cheque number, or how items came ("Shop delivery").
+  final String reference;
 
   String get displayName =>
       organisation.isEmpty ? name : '$organisation${name.isEmpty ? '' : ' · $name'}';
@@ -165,6 +186,7 @@ class GuestVisit {
     String? notes,
     bool? thanked,
     int? servings,
+    String? donorId,
   }) =>
       GuestVisit(
         id: id,
@@ -190,5 +212,8 @@ class GuestVisit {
         photoConsent: photoConsent ?? this.photoConsent,
         notes: notes ?? this.notes,
         thanked: thanked ?? this.thanked,
+        donorId: donorId ?? this.donorId,
+        inPerson: inPerson,
+        reference: reference,
       );
 }

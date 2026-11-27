@@ -5,6 +5,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/utils/feedback.dart';
 import '../../core/widgets/pressable.dart';
 import '../admission/admission_screen.dart';
+import '../donors/donation_sheet.dart';
 import '../medication/medication_round_screen.dart';
 import '../visitors/guest_sheets.dart';
 
@@ -72,6 +73,8 @@ Future<void> showQuickCapture(BuildContext context) {
                                 MedicationRoundScreen.open(context);
                               case 'Visitor':
                                 showCheckInChooser(context);
+                              case 'Donation':
+                                showDonationSheet(context);
                               default:
                                 showSoon(context, item.label);
                             }

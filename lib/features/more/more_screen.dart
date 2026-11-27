@@ -8,6 +8,7 @@ import '../../core/widgets/icon_badge.dart';
 import '../../core/widgets/monogram_avatar.dart';
 import '../../core/widgets/pressable.dart';
 import '../../data/care_repository.dart';
+import '../donors/donors_screen.dart';
 import '../visitors/visitors_screen.dart';
 
 class _Module {
@@ -50,7 +51,7 @@ const _groups = <(String, List<_Module>)>[
         Icons.shopping_bag_outlined, AppColors.sage, AppColors.forest),
   ]),
   ('Funds & outreach', [
-    _Module('Donations & Sponsors', '1 Rupee Revolution, sponsors, receipts',
+    _Module('Donations & Sponsors', 'Donor profiles, sponsors, track record',
         Icons.volunteer_activism_outlined, AppColors.sand, AppColors.goldDeep),
     _Module('Help Requests', 'Scholarships, medical aid, pensions',
         Icons.support_outlined, AppColors.blush, AppColors.warning),
@@ -189,6 +190,7 @@ class _ModuleRow extends StatelessWidget {
     return Pressable(
       onTap: () => switch (module.title) {
         'Visitors' => VisitorsScreen.open(context),
+        'Donations & Sponsors' => DonorsScreen.open(context),
         _ => showSoon(context, module.title),
       },
       pressedScale: 0.985,

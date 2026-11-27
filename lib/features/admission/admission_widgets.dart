@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
-import '../../core/widgets/pressable.dart';
 import '../../data/models.dart';
 
 /// Segmented progress for multi-step flows.
@@ -130,66 +129,6 @@ class ErrorNote extends StatelessWidget {
   }
 }
 
-class HomeOption extends StatelessWidget {
-  const HomeOption({
-    super.key,
-    required this.home,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final CareHome home;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final free = home.capacity - home.residents;
-    return Semantics(
-      selected: selected,
-      inMutuallyExclusiveGroup: true,
-      child: Pressable(
-        onTap: onTap,
-        semanticLabel: '${home.name}, $free beds free',
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(
-              color: selected ? AppColors.primary : AppColors.hairline,
-              width: selected ? 1.6 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(home.name, style: text.titleSmall),
-                    const SizedBox(height: 2),
-                    Text('$free beds free · ${home.staffOnDuty} staff on duty',
-                        style: text.bodySmall),
-                  ],
-                ),
-              ),
-              Icon(
-                selected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_off_rounded,
-                color: selected ? AppColors.primary : AppColors.muted,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Review line — tap to jump back to the step that owns it.
 class ReviewRow extends StatelessWidget {
   const ReviewRow(this.label, this.value,
@@ -232,10 +171,10 @@ class ReviewRow extends StatelessWidget {
   }
 }
 
-/// Free beds to offer for a home (prototype — will come from bed register).
-List<String> bedsFor(CareHome? home) {
-  if (home == null) return const [];
-  return switch (home.careType) {
+/// Free beds to offer by care type (prototype — will come from bed register).
+List<String> bedsFor(CareType? type) {
+  if (type == null) return const [];
+  return switch (type) {
     CareType.children => const [
         'Lotus dorm · Bed 7',
         'Banyan dorm · Bed 3',

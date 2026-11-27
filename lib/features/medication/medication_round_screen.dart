@@ -7,7 +7,6 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/monogram_avatar.dart';
 import '../../core/widgets/pressable.dart';
-import '../../data/care_repository.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
 import '../admission/admission_widgets.dart';
@@ -68,7 +67,6 @@ class MedicationRoundScreen extends StatefulWidget {
 
 class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
   late final AppState _app = AppScope.read(context);
-  late String? _homeId = _app.homeId;
   RoundSlot _slot = RoundSlot.now();
   bool _pendingOnly = false;
   final _status = <String, DoseStatus>{};
@@ -82,7 +80,6 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
   List<(Resident, List<int>)> _entries({required bool present}) {
     final out = <(Resident, List<int>)>[];
     for (final r in _app.residents) {
-      if (_homeId != null && r.homeId != _homeId) continue;
       if ((r.status == ResidentStatus.present) != present) continue;
       final idx = [
         for (var i = 0; i < r.medications.length; i++)
@@ -283,33 +280,10 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(AppSpacing.gutter,
-                          AppSpacing.md, AppSpacing.gutter, 0),
+                          AppSpacing.md, AppSpacing.gutter, AppSpacing.md),
                       child: _SlotPicker(
                         value: _slot,
                         onChanged: (s) => setState(() => _slot = s),
-                      ),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: 64,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.gutter, vertical: 10),
-                        children: [
-                          _HomeChip(
-                            label: 'All homes',
-                            selected: _homeId == null,
-                            onTap: () => setState(() => _homeId = null),
-                          ),
-                          for (final h in CareRepository.homes)
-                            _HomeChip(
-                              label: h.shortName,
-                              selected: _homeId == h.id,
-                              onTap: () => setState(() => _homeId = h.id),
-                            ),
-                        ],
                       ),
                     ),
                   ),
@@ -356,7 +330,7 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
                             ? 'No doses this round'
                             : 'Everything recorded',
                         message: total == 0
-                            ? 'No medicines are scheduled for this home in the ${_slot.label.toLowerCase()}.'
+                            ? 'No medicines are scheduled for the ${_slot.label.toLowerCase()}.'
                             : 'Every dose in this round has been recorded.',
                       ),
                     )
@@ -618,7 +592,6 @@ class _ResidentDoses extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final r = resident;
-    final home = CareRepository.homeById(r.homeId);
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -640,7 +613,7 @@ class _ResidentDoses extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(r.displayName, style: text.titleSmall),
-                      Text('${r.room} · ${home.shortName}',
+                      Text(r.room,
                           style: text.bodySmall,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis),

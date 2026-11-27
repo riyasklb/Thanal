@@ -7,6 +7,7 @@ import '../../core/widgets/floating_nav_bar.dart';
 import '../../core/widgets/icon_badge.dart';
 import '../../core/widgets/monogram_avatar.dart';
 import '../../core/widgets/pressable.dart';
+import '../../data/care_repository.dart';
 
 class _Module {
   const _Module(this.title, this.subtitle, this.icon, this.tint, this.accent);
@@ -58,32 +59,49 @@ const _groups = <(String, List<_Module>)>[
   ('Insights & settings', [
     _Module('Reports', 'Census, health, legal, finance — share as PDF',
         Icons.insert_chart_outlined_rounded, AppColors.mist, AppColors.info),
-    _Module('Settings', 'Homes, roles, app lock, notifications',
+    _Module('Settings', 'House details, staff roles, app lock',
         Icons.settings_outlined, AppColors.cream, AppColors.charcoal),
   ]),
 ];
 
 /// More — every module, grouped the way staff think about their work.
 class MoreScreen extends StatelessWidget {
-  const MoreScreen({super.key});
+  const MoreScreen({super.key, this.standalone = false});
+
+  /// True when pushed as its own page (shows back button, no nav padding).
+  final bool standalone;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return SafeArea(
+    final list = SafeArea(
       bottom: false,
       child: ListView(
         physics: const BouncingScrollPhysics(),
         padding: EdgeInsets.only(
           top: AppSpacing.lg,
-          bottom: FloatingNavBar.occupiedHeight(context) + AppSpacing.md,
+          bottom: standalone
+              ? MediaQuery.paddingOf(context).bottom + AppSpacing.xl
+              : FloatingNavBar.occupiedHeight(context) + AppSpacing.md,
         ),
         children: [
           Padding(
             padding: AppSpacing.pagePadding,
-            child: Semantics(
-              header: true,
-              child: Text('More', style: text.displaySmall),
+            child: Row(
+              children: [
+                if (standalone) ...[
+                  IconButton(
+                    tooltip: 'Back',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Semantics(
+                  header: true,
+                  child: Text('Menu', style: text.displaySmall),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -102,6 +120,8 @@ class MoreScreen extends StatelessWidget {
                     name: 'Admin',
                     size: 48,
                     ring: true,
+                    image: NetworkImage(CareRepository.userPhotoUrl),
+                    imageAlignment: CareRepository.userPhotoAlignment,
                     background: AppColors.cream,
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -112,7 +132,7 @@ class MoreScreen extends StatelessWidget {
                         Text('Admin',
                             style: text.titleMedium
                                 ?.copyWith(color: AppColors.ivory)),
-                        Text('Superintendent · All homes',
+                        Text('House manager · Gandhibhavan',
                             style: text.bodySmall?.copyWith(
                                 color: AppColors.ivory.withValues(alpha: 0.7))),
                       ],
@@ -151,6 +171,9 @@ class MoreScreen extends StatelessWidget {
         ],
       ),
     );
+    return standalone
+        ? Scaffold(backgroundColor: AppColors.ivory, body: list)
+        : list;
   }
 }
 

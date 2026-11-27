@@ -17,11 +17,8 @@ class NavDestination {
   final IconData activeIcon;
 }
 
-/// Floating forest-green navigation capsule.
-///
-/// Respects the bottom safe area (home indicator / gesture bar) and keeps
-/// each target ≥ 56×56. The active tab gets a soft ivory halo, a gold icon
-/// and full-opacity label — premium but quiet.
+/// Light floating navigation capsule with a raised forest "lotus" button
+/// in the middle. Respects the bottom safe area; targets ≥ 56 pt.
 class FloatingNavBar extends StatelessWidget {
   const FloatingNavBar({
     super.key,
@@ -29,20 +26,19 @@ class FloatingNavBar extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.onCenterTap,
-    this.centerLabel = 'Quick capture',
+    this.centerLabel = 'Quick actions',
   });
 
   final List<NavDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-
-  /// When set, a raised gold "+" sits in the middle of the capsule.
   final VoidCallback? onCenterTap;
   final String centerLabel;
 
-  static const height = 68.0;
+  static const height = 64.0;
+  static const _centerSize = 58.0;
 
-  /// Total vertical space the bar occupies, for content bottom padding.
+  /// Vertical space the bar occupies, for content bottom padding.
   static double occupiedHeight(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     return height + _bottomGap(bottom) + AppSpacing.md;
@@ -54,43 +50,55 @@ class FloatingNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final half = destinations.length ~/ 2;
+    Widget item(int i) => Expanded(
+          child: _NavItem(
+            destination: destinations[i],
+            selected: i == selectedIndex,
+            onTap: () {
+              if (i != selectedIndex) HapticFeedback.selectionClick();
+              onSelected(i);
+            },
+          ),
+        );
+
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        _bottomGap(safeBottom),
-      ),
-      child: Container(
-        height: height,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        decoration: BoxDecoration(
-          color: AppColors.forest,
-          borderRadius: BorderRadius.circular(26),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.forest.withValues(alpha: 0.22),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Row(
+          AppSpacing.sm, 0, AppSpacing.sm, _bottomGap(safeBottom)),
+      child: SizedBox(
+        height: height + 14,
+        child: Stack(
+          alignment: Alignment.bottomCenter,
+          clipBehavior: Clip.none,
           children: [
-            for (var i = 0; i < destinations.length; i++) ...[
-              if (onCenterTap != null && i == destinations.length ~/ 2)
-                _CenterButton(label: centerLabel, onTap: onCenterTap!),
-              Expanded(
-                child: _NavItem(
-                  destination: destinations[i],
-                  selected: i == selectedIndex,
-                  onTap: () {
-                    if (i != selectedIndex) HapticFeedback.selectionClick();
-                    onSelected(i);
-                  },
-                ),
+            Container(
+              height: height,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFBFAF6),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: AppColors.surface, width: 1.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.forest.withValues(alpha: 0.14),
+                    blurRadius: 30,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
               ),
-            ],
+              child: Row(
+                children: [
+                  for (var i = 0; i < half; i++) item(i),
+                  if (onCenterTap != null)
+                    const SizedBox(width: _centerSize + 16),
+                  for (var i = half; i < destinations.length; i++) item(i),
+                ],
+              ),
+            ),
+            if (onCenterTap != null)
+              Positioned(
+                top: 0,
+                child: _CenterButton(label: centerLabel, onTap: onCenterTap!),
+              ),
           ],
         ),
       ),
@@ -111,8 +119,8 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const duration = Duration(milliseconds: 260);
-    final fg = selected ? AppColors.ivory : AppColors.ivory.withValues(alpha: 0.58);
+    const duration = Duration(milliseconds: 240);
+    final color = selected ? AppColors.forest : AppColors.charcoal.withValues(alpha: 0.78);
     return Semantics(
       selected: selected,
       button: true,
@@ -120,47 +128,42 @@ class _NavItem extends StatelessWidget {
       excludeSemantics: true,
       child: InkResponse(
         onTap: onTap,
-        radius: 32,
+        radius: 34,
         highlightColor: Colors.transparent,
-        splashColor: AppColors.gold.withValues(alpha: 0.18),
+        splashColor: AppColors.forest.withValues(alpha: 0.08),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AnimatedContainer(
+            AnimatedSwitcher(
               duration: duration,
-              curve: Curves.easeOutCubic,
-              width: selected ? 48 : 36,
-              height: 30,
-              decoration: BoxDecoration(
-                color: selected
-                    ? AppColors.ivory.withValues(alpha: 0.12)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-              ),
-              child: AnimatedSwitcher(
-                duration: duration,
-                child: Icon(
-                  selected ? destination.activeIcon : destination.icon,
-                  key: ValueKey(selected),
-                  size: 22,
-                  color: selected ? AppColors.gold : fg,
-                ),
+              child: Icon(
+                selected ? destination.activeIcon : destination.icon,
+                key: ValueKey(selected),
+                size: 24,
+                color: color,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             AnimatedDefaultTextStyle(
               duration: duration,
               style: GoogleFonts.inter(
-                fontSize: 11,
-                height: 1.1,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: fg,
+                fontSize: 11.5,
+                height: 1.2,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: color,
               ),
-              child: Text(
-                destination.label,
-                maxLines: 1,
-                overflow: TextOverflow.fade,
-                softWrap: false,
+              child: Text(destination.label,
+                  maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
+            ),
+            const SizedBox(height: 4),
+            AnimatedContainer(
+              duration: duration,
+              curve: Curves.easeOutCubic,
+              width: selected ? 28 : 0,
+              height: 2.5,
+              decoration: BoxDecoration(
+                color: AppColors.forest,
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
           ],
@@ -182,11 +185,24 @@ class _CenterButton extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFBFAF6),
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.forest.withValues(alpha: 0.18),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
         child: Material(
-          color: AppColors.gold,
-          shape: const CircleBorder(),
+          color: AppColors.forest,
+          shape: const CircleBorder(
+            side: BorderSide(color: AppColors.gold, width: 1.2),
+          ),
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: () {
@@ -194,8 +210,8 @@ class _CenterButton extends StatelessWidget {
               onTap();
             },
             child: const SizedBox.square(
-              dimension: 52,
-              child: Icon(Icons.add_rounded, size: 28, color: AppColors.forest),
+              dimension: FloatingNavBar._centerSize - 8,
+              child: Icon(Icons.spa_outlined, size: 26, color: AppColors.gold),
             ),
           ),
         ),

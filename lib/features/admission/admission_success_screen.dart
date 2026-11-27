@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
-import '../../data/care_repository.dart';
 import '../../data/models.dart';
 import '../residents/resident_profile_screen.dart';
 
@@ -20,7 +19,6 @@ class AdmissionSuccessScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final home = CareRepository.homeById(resident.homeId);
     final steps = [
       if (doctorReview) 'Doctor review added to the next ward round',
       'Care plan draft due within 7 days',
@@ -63,7 +61,7 @@ class AdmissionSuccessScreen extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                '${resident.displayName} is now in ${home.name} · ${resident.room}.',
+                '${resident.displayName} is now settled in ${resident.room}.',
                 style: text.bodyLarge,
                 textAlign: TextAlign.center,
               ),
@@ -110,7 +108,7 @@ class AdmissionSuccessScreen extends StatelessWidget {
               FilledButton(
                 onPressed: () => Navigator.of(context).pushReplacement(
                   MaterialPageRoute<void>(
-                    builder: (_) => ResidentProfileScreen(resident: resident),
+                    builder: (_) => ResidentProfileScreen(residentId: resident.id),
                   ),
                 ),
                 style: FilledButton.styleFrom(

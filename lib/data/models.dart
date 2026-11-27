@@ -30,32 +30,28 @@ enum CareType {
   bool get tracksVitals => this != CareType.children;
 }
 
+/// The single house this app manages.
 @immutable
-class CareHome {
-  const CareHome({
-    required this.id,
+class HouseInfo {
+  const HouseInfo({
     required this.name,
-    required this.shortName,
-    required this.careType,
+    required this.place,
     required this.residents,
     required this.capacity,
     required this.staffOnDuty,
-    this.inHospital = 0,
-    this.onLeave = 0,
+    required this.inHospital,
+    required this.onLeave,
   });
 
-  final String id;
   final String name;
-  final String shortName;
-  final CareType careType;
+  final String place;
   final int residents;
   final int capacity;
   final int staffOnDuty;
   final int inHospital;
   final int onLeave;
 
-  int get present => residents - inHospital - onLeave;
-  double get occupancy => residents / capacity;
+  int get atHome => residents - inHospital - onLeave;
 }
 
 enum ResidentStatus {
@@ -89,29 +85,88 @@ class Medication {
     required this.dose,
     required this.time,
     this.given = false,
+    this.purpose,
   });
 
   final String name;
   final String dose;
   final TimeOfDay time;
   final bool given;
+  final String? purpose;
+}
+
+enum ConditionSeverity {
+  mild('Mild', AppColors.success, AppColors.successSoft),
+  moderate('Moderate', AppColors.warning, AppColors.warningSoft),
+  severe('Severe', AppColors.attention, AppColors.attentionSoft);
+
+  const ConditionSeverity(this.label, this.color, this.background);
+
+  final String label;
+  final Color color;
+  final Color background;
 }
 
 @immutable
-class Vitals {
-  const Vitals({
-    required this.bloodPressure,
-    required this.sugar,
-    required this.pulse,
-    required this.spo2,
-    required this.takenAt,
+class MedicalCondition {
+  const MedicalCondition({
+    required this.id,
+    required this.name,
+    required this.severity,
+    required this.since,
+    this.notes = '',
+    this.active = true,
   });
 
-  final String bloodPressure;
-  final String sugar;
-  final int pulse;
-  final int spo2;
+  final String id;
+  final String name;
+  final ConditionSeverity severity;
+  final DateTime since;
+  final String notes;
+  final bool active;
+
+  MedicalCondition copyWith({
+    String? name,
+    ConditionSeverity? severity,
+    DateTime? since,
+    String? notes,
+    bool? active,
+  }) =>
+      MedicalCondition(
+        id: id,
+        name: name ?? this.name,
+        severity: severity ?? this.severity,
+        since: since ?? this.since,
+        notes: notes ?? this.notes,
+        active: active ?? this.active,
+      );
+}
+
+/// One set of vital signs. Any reading may be missing.
+@immutable
+class Vitals {
+  const Vitals({
+    required this.takenAt,
+    this.systolic,
+    this.diastolic,
+    this.sugar,
+    this.pulse,
+    this.spo2,
+    this.weight,
+    this.takenBy = 'Duty nurse',
+  });
+
   final DateTime takenAt;
+  final int? systolic;
+  final int? diastolic;
+  final int? sugar;
+  final int? pulse;
+  final int? spo2;
+  final double? weight;
+  final String takenBy;
+
+  String get bloodPressure =>
+      systolic == null ? '—' : '$systolic/${diastolic ?? '—'}';
 }
 
 @immutable
@@ -141,19 +196,92 @@ class LegalInfo {
   final String? guardian;
 }
 
+enum IdProof {
+  aadhaar('Aadhaar'),
+  voterId('Voter ID'),
+  rationCard('Ration card'),
+  drivingLicence('Driving licence'),
+  none('Not verified');
+
+  const IdProof(this.label);
+
+  final String label;
+}
+
+/// Someone cleared to visit a resident.
 @immutable
-class Contact {
-  const Contact({
+class ApprovedVisitor {
+  const ApprovedVisitor({
+    required this.id,
     required this.name,
     required this.relation,
     required this.phoneLast4,
+    required this.idProof,
+    required this.approvedOn,
+    this.idLast4 = '',
+    this.isGuardian = false,
   });
 
+  final String id;
   final String name;
   final String relation;
 
-  /// Only the last four digits are ever shown in the UI.
+  /// Only the last four digits are ever stored or shown.
   final String phoneLast4;
+  final IdProof idProof;
+  final String idLast4;
+  final DateTime approvedOn;
+  final bool isGuardian;
+}
+
+enum VisitPurpose {
+  family('Family visit', Icons.family_restroom_outlined),
+  medical('Medical', Icons.medical_services_outlined),
+  official('Official', Icons.account_balance_outlined),
+  volunteer('Volunteer', Icons.volunteer_activism_outlined),
+  donor('Donor', Icons.card_giftcard_outlined);
+
+  const VisitPurpose(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
+@immutable
+class Visit {
+  const Visit({
+    required this.id,
+    required this.residentId,
+    required this.visitorName,
+    required this.relation,
+    required this.purpose,
+    required this.checkIn,
+    this.checkOut,
+    this.notes = '',
+  });
+
+  final String id;
+  final String residentId;
+  final String visitorName;
+  final String relation;
+  final VisitPurpose purpose;
+  final DateTime checkIn;
+  final DateTime? checkOut;
+  final String notes;
+
+  bool get isActive => checkOut == null;
+  Duration get duration => (checkOut ?? DateTime.now()).difference(checkIn);
+
+  Visit copyWith({DateTime? checkOut, String? notes}) => Visit(
+        id: id,
+        residentId: residentId,
+        visitorName: visitorName,
+        relation: relation,
+        purpose: purpose,
+        checkIn: checkIn,
+        checkOut: checkOut ?? this.checkOut,
+        notes: notes ?? this.notes,
+      );
 }
 
 @immutable
@@ -161,10 +289,9 @@ class Resident {
   const Resident({
     required this.id,
     required this.fullName,
-    required this.age,
+    required this.dateOfBirth,
     required this.gender,
     required this.careType,
-    required this.homeId,
     required this.room,
     required this.admittedOn,
     required this.status,
@@ -172,22 +299,27 @@ class Resident {
     required this.bloodGroup,
     required this.diet,
     required this.caseWorker,
+    this.dobApproximate = false,
+    this.photoUrl,
+    this.nativePlace = '',
+    this.language = 'Malayalam',
     this.allergies = const [],
     this.conditions = const [],
     this.medications = const [],
     this.goals = const [],
-    this.contacts = const [],
-    this.vitals,
+    this.approvedVisitors = const [],
+    this.visits = const [],
+    this.vitalsHistory = const [],
     this.legal,
     this.timeline = const [],
   });
 
   final String id;
   final String fullName;
-  final int age;
+  final DateTime dateOfBirth;
+  final bool dobApproximate;
   final String gender;
   final CareType careType;
-  final String homeId;
   final String room;
   final DateTime admittedOn;
   final ResidentStatus status;
@@ -195,22 +327,167 @@ class Resident {
   final String bloodGroup;
   final String diet;
   final String caseWorker;
+  final String? photoUrl;
+  final String nativePlace;
+  final String language;
   final List<String> allergies;
-  final List<String> conditions;
+  final List<MedicalCondition> conditions;
   final List<Medication> medications;
   final List<CareGoal> goals;
-  final List<Contact> contacts;
-  final Vitals? vitals;
+  final List<ApprovedVisitor> approvedVisitors;
+
+  /// Newest first.
+  final List<Visit> visits;
+
+  /// Oldest first.
+  final List<Vitals> vitalsHistory;
   final LegalInfo? legal;
   final List<ActivityItem> timeline;
 
-  /// Children are shown as first name + initial in lists (identity
-  /// protection); adults by full name.
+  int ageOn(DateTime now) {
+    var a = now.year - dateOfBirth.year;
+    if (now.month < dateOfBirth.month ||
+        (now.month == dateOfBirth.month && now.day < dateOfBirth.day)) {
+      a--;
+    }
+    return a;
+  }
+
+  int get age => ageOn(DateTime.now());
+
+  /// Anyone under 18 is shown as first name + initial in lists.
+  bool get isMinor => age < 18;
+
   String get displayName {
-    if (!careType.isMinor) return fullName;
+    if (!isMinor) return fullName;
     final parts = fullName.split(' ');
     return parts.length > 1 ? '${parts.first} ${parts.last[0]}.' : fullName;
   }
+
+  String get firstName => fullName.split(' ').first;
+
+  List<MedicalCondition> get activeConditions =>
+      conditions.where((c) => c.active).toList();
+
+  Vitals? get vitals => vitalsHistory.isEmpty ? null : vitalsHistory.last;
+
+  Visit? get activeVisit {
+    for (final v in visits) {
+      if (v.isActive) return v;
+    }
+    return null;
+  }
+
+  Visit? get lastVisit => visits.isEmpty ? null : visits.first;
+
+  /// Days until the next birthday (0 = today).
+  int daysToBirthday(DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    var next = DateTime(now.year, dateOfBirth.month, dateOfBirth.day);
+    if (next.isBefore(today)) {
+      next = DateTime(now.year + 1, dateOfBirth.month, dateOfBirth.day);
+    }
+    return next.difference(today).inDays;
+  }
+
+  Resident copyWith({
+    String? room,
+    ResidentStatus? status,
+    String? photoUrl,
+    List<String>? allergies,
+    List<MedicalCondition>? conditions,
+    List<Medication>? medications,
+    List<ApprovedVisitor>? approvedVisitors,
+    List<Visit>? visits,
+    List<Vitals>? vitalsHistory,
+    List<ActivityItem>? timeline,
+  }) =>
+      Resident(
+        id: id,
+        fullName: fullName,
+        dateOfBirth: dateOfBirth,
+        dobApproximate: dobApproximate,
+        gender: gender,
+        careType: careType,
+        room: room ?? this.room,
+        admittedOn: admittedOn,
+        status: status ?? this.status,
+        mobility: mobility,
+        bloodGroup: bloodGroup,
+        diet: diet,
+        caseWorker: caseWorker,
+        photoUrl: photoUrl ?? this.photoUrl,
+        nativePlace: nativePlace,
+        language: language,
+        allergies: allergies ?? this.allergies,
+        conditions: conditions ?? this.conditions,
+        medications: medications ?? this.medications,
+        goals: goals,
+        approvedVisitors: approvedVisitors ?? this.approvedVisitors,
+        visits: visits ?? this.visits,
+        vitalsHistory: vitalsHistory ?? this.vitalsHistory,
+        legal: legal,
+        timeline: timeline ?? this.timeline,
+      );
+}
+
+// ------------------------------------------------------------- AI alerts
+
+enum AlertSeverity {
+  critical('Critical', AppColors.attention, AppColors.attentionSoft, 0),
+  high('High', Color(0xFFB5663A), Color(0xFFF6E6DA), 1),
+  medium('Medium', AppColors.warning, AppColors.warningSoft, 2),
+  low('Low', AppColors.info, AppColors.infoSoft, 3),
+  info('Info', AppColors.success, AppColors.successSoft, 4);
+
+  const AlertSeverity(this.label, this.color, this.background, this.rank);
+
+  final String label;
+  final Color color;
+  final Color background;
+  final int rank;
+}
+
+enum AlertKind {
+  allergyConflict(Icons.medication_liquid_outlined, 'Record vitals'),
+  lowOxygen(Icons.air_rounded, 'Record vitals'),
+  bloodPressure(Icons.favorite_border_rounded, 'Record vitals'),
+  bloodSugar(Icons.water_drop_outlined, 'Record vitals'),
+  weightLoss(Icons.monitor_weight_outlined, 'Record vitals'),
+  vitalsOverdue(Icons.timer_outlined, 'Record vitals'),
+  noVisitors(Icons.diversity_1_outlined, 'Plan a visit'),
+  birthday(Icons.cake_outlined, 'Plan celebration');
+
+  const AlertKind(this.icon, this.actionLabel);
+
+  final IconData icon;
+  final String actionLabel;
+}
+
+/// An insight produced by the alerts service from a resident's records.
+@immutable
+class AiAlert {
+  const AiAlert({
+    required this.id,
+    required this.residentId,
+    required this.kind,
+    required this.severity,
+    required this.title,
+    required this.message,
+    required this.evidence,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String residentId;
+  final AlertKind kind;
+  final AlertSeverity severity;
+  final String title;
+  final String message;
+
+  /// The data points behind the alert — shown under "Why am I seeing this?"
+  final List<String> evidence;
+  final DateTime createdAt;
 }
 
 enum Urgency {
@@ -235,7 +512,6 @@ class AttentionItem {
     required this.urgency,
     required this.icon,
     required this.when,
-    this.homeId,
     this.residentId,
     this.action,
   });
@@ -245,7 +521,6 @@ class AttentionItem {
   final Urgency urgency;
   final IconData icon;
   final String when;
-  final String? homeId;
   final String? residentId;
   final AttentionAction? action;
 }
@@ -272,7 +547,6 @@ class ScheduleEvent {
     required this.title,
     required this.detail,
     required this.kind,
-    this.homeId,
   });
 
   final DateTime start;
@@ -280,7 +554,6 @@ class ScheduleEvent {
   final String title;
   final String detail;
   final EventKind kind;
-  final String? homeId;
 }
 
 enum ActivityKind {
@@ -303,12 +576,105 @@ class ActivityItem {
     required this.title,
     required this.detail,
     required this.at,
-    this.homeId,
   });
 
   final ActivityKind kind;
   final String title;
   final String detail;
   final DateTime at;
-  final String? homeId;
+}
+
+enum MomentKind { photos, videos, brand, events, homes }
+
+@immutable
+class Moment {
+  const Moment({
+    required this.kind,
+    required this.label,
+    this.imageUrl,
+    this.imageAlignment = Alignment.center,
+  });
+
+  final MomentKind kind;
+  final String label;
+  final String? imageUrl;
+  final Alignment imageAlignment;
+
+  IconData get icon => switch (kind) {
+        MomentKind.photos => Icons.photo_outlined,
+        MomentKind.videos => Icons.play_circle_outline_rounded,
+        MomentKind.brand => Icons.spa_outlined,
+        MomentKind.events => Icons.event_outlined,
+        MomentKind.homes => Icons.apartment_rounded,
+      };
+}
+
+@immutable
+class HouseEvent {
+  const HouseEvent({
+    required this.date,
+    required this.title,
+    required this.time,
+    required this.place,
+    this.imageUrl,
+  });
+
+  final DateTime date;
+  final String title;
+  final String time;
+  final String place;
+  final String? imageUrl;
+}
+
+@immutable
+class HouseUpdate {
+  const HouseUpdate({
+    required this.title,
+    required this.body,
+    required this.at,
+    required this.icon,
+    this.imageUrl,
+  });
+
+  final String title;
+  final String body;
+  final DateTime at;
+  final IconData icon;
+  final String? imageUrl;
+}
+
+enum GalleryCategory {
+  celebrations('Celebrations', Icons.celebration_outlined),
+  dailyLife('Daily life', Icons.wb_sunny_outlined),
+  care('Care', Icons.volunteer_activism_outlined),
+  team('Our team', Icons.diversity_3_outlined),
+  campus('Campus', Icons.apartment_rounded);
+
+  const GalleryCategory(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
+@immutable
+class GalleryPhoto {
+  const GalleryPhoto({
+    required this.path,
+    required this.title,
+    required this.caption,
+    required this.category,
+    required this.aspectRatio,
+    this.alignment = Alignment.center,
+  });
+
+  final String path;
+  final String title;
+  final String caption;
+  final GalleryCategory category;
+
+  /// width / height of the original photo — drives the masonry layout.
+  final double aspectRatio;
+
+  /// Focus point when the photo is cropped.
+  final Alignment alignment;
 }

@@ -3,30 +3,24 @@ import 'package:flutter/widgets.dart';
 import '../data/admission_draft.dart';
 import '../data/care_repository.dart';
 import '../data/models.dart';
+import 'residents_store.dart';
 
-/// App-wide state: the selected care home (null = all homes), the
-/// resident register and the repository. Tiny on purpose — swap for
-/// Riverpod/Bloc when the backend arrives.
+/// App-wide state: residents (via [ResidentsStore] over the dummy API),
+/// the admission draft, and the house repository.
 class AppState extends ChangeNotifier {
-  AppState({CareRepository? repository})
-      : repository = repository ?? CareRepository();
+  AppState({CareRepository? repository, ResidentsStore? store})
+      : repository = repository ?? CareRepository(),
+        store = store ?? ResidentsStore() {
+    this.store.addListener(notifyListeners);
+    this.store.load();
+  }
 
   final CareRepository repository;
+  final ResidentsStore store;
 
-  late final List<Resident> _residents = repository.residents();
-  List<Resident> get residents => List.unmodifiable(_residents);
+  List<Resident> get residents => store.items;
 
-  Resident residentById(String id) =>
-      _residents.firstWhere((r) => r.id == id);
-
-  String? _homeId;
-  String? get homeId => _homeId;
-
-  void selectHome(String? id) {
-    if (id == _homeId) return;
-    _homeId = id;
-    notifyListeners();
-  }
+  Resident? residentById(String id) => store.byId(id);
 
   /// Next register number for a care type, e.g. GB-E-1249.
   String nextResidentId(CareType type) {
@@ -38,9 +32,8 @@ class AppState extends ChangeNotifier {
       CareType.recovery: 'R',
       CareType.women: 'W',
     };
-    final total =
-        CareRepository.homes.fold<int>(0, (s, h) => s + h.residents);
-    return 'GB-${prefix[type]}-${total + _residents.length - 11}';
+    final total = CareRepository.house.residents;
+    return 'GB-${prefix[type]}-${total + residents.length}';
   }
 
   /// An interrupted admission, restored when the wizard reopens.
@@ -51,10 +44,16 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void admit(Resident resident) {
-    _residents.insert(0, resident);
+  Future<void> admit(Resident resident) async {
     admissionDraft = null;
-    notifyListeners();
+    await store.admit(resident);
+  }
+
+  @override
+  void dispose() {
+    store.removeListener(notifyListeners);
+    store.dispose();
+    super.dispose();
   }
 }
 

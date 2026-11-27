@@ -4,7 +4,6 @@ import 'models.dart';
 /// a draft in AppState) so an interrupted intake is never lost.
 class AdmissionDraft {
   CareType? careType;
-  String? homeId;
 
   // Person
   bool nameUnknown = false;

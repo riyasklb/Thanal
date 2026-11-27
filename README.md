@@ -12,30 +12,28 @@ cd ~/Developer/Thanal
 flutter create --org com.hopefoundation --project-name thanal --platforms=ios,android .
 flutter pub get
 flutter run            # pick an iPhone simulator or Android device
-flutter test
 ```
 
 ## Structure
 
-Built for **Gandhibhavan International Trust** (Pathanapuram) — a multi-home care
-institution: children, elders, palliative/bedridden, special needs, de-addiction, women.
+Built for one house: **Gandhibhavan**, Pathanapuram — residents of all care types
+(children, elders, palliative, special needs, recovery, women) under one roof.
 
 ```
 lib/
   main.dart · app.dart          edge-to-edge, theme, AppScope, text-scale clamp
   core/                         theme tokens, formatters, reusable widgets, FloatingNavBar
-  data/
-    models.dart                 CareType · CareHome · Resident · AttentionItem · ScheduleEvent …
-    care_repository.dart        sample data (fictional residents) — swap for Supabase later
-  state/app_scope.dart          selected care home (null = all homes), shared by tabs
+  data/                         models, admission draft, CareRepository (fictional sample data)
+  state/app_scope.dart          resident register + admission draft
   features/
-    shell/                      Today · Residents · [+] · Schedule · More
-    home/                       Today: header + home switcher, hero, census, Needs attention,
-                                quick actions, Our homes, today's agenda, recent activity
-    residents/                  directory (search, care-type chips, grouped by home) and
-                                profile (snapshot, medicines, vitals, care plan, legal, contacts)
-    shared/                     home picker sheet, quick-capture sheet
-    more/                       all modules grouped: Care · People · Operations · Funds · Insights
+    shell/                      Home · Residents · [+] · Schedule · More
+    home/                       Home: greeting, Today card, Needs your attention,
+                                Quick actions, Coming up today, Recent updates
+    residents/                  directory (search, care-type groups) + profile
+    admission/                  5-step admission wizard + success
+    medication/                 medicine round checklist
+    shared/                     quick-capture sheet
+    more/                       all other modules, grouped
 ```
 
 ## Design notes

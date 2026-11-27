@@ -13,6 +13,7 @@ class AppTextField extends StatelessWidget {
     this.controller,
     this.hint,
     this.helper,
+    this.warn = false,
     this.error,
     this.keyboardType,
     this.textCapitalization = TextCapitalization.sentences,
@@ -28,6 +29,9 @@ class AppTextField extends StatelessWidget {
   final TextEditingController? controller;
   final String? hint;
   final String? helper;
+
+  /// Shows [helper] as a warning (attention colour).
+  final bool warn;
   final String? error;
   final TextInputType? keyboardType;
   final TextCapitalization textCapitalization;
@@ -51,6 +55,7 @@ class AppTextField extends StatelessWidget {
         FieldLabel(label, required: required),
         const SizedBox(height: AppSpacing.xs),
         TextField(
+          key: ValueKey('input-$label'),
           controller: controller,
           onChanged: onChanged,
           enabled: enabled,
@@ -63,7 +68,9 @@ class AppTextField extends StatelessWidget {
             hintText: hint,
             hintStyle: text.bodyLarge?.copyWith(color: AppColors.muted),
             helperText: error == null ? helper : null,
-            helperStyle: text.bodySmall,
+            helperStyle: text.bodySmall?.copyWith(
+                color: warn ? AppColors.attention : null,
+                fontWeight: warn ? FontWeight.w600 : null),
             helperMaxLines: 2,
             errorText: error,
             errorStyle: text.bodySmall?.copyWith(color: AppColors.attention),

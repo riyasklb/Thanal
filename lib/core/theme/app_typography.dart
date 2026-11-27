@@ -49,6 +49,25 @@ abstract final class AppTypography {
             height: 1.2, letterSpacing: 1.1, color: AppColors.goldDeep),
       );
 
+  /// Editorial serif for Home display moments (greeting, section titles,
+  /// headline figures).
+  static TextStyle serif(
+    double size, {
+    FontWeight weight = FontWeight.w700,
+    Color color = AppColors.charcoal,
+    double height = 1.12,
+    FontStyle style = FontStyle.normal,
+    double letterSpacing = -0.3,
+  }) =>
+      GoogleFonts.playfairDisplay(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        height: height,
+        fontStyle: style,
+        letterSpacing: letterSpacing,
+      );
+
   /// Tabular numerals for statistics (Manrope figures stay aligned).
   static TextStyle stat(double size) => _manrope(size, FontWeight.w700,
           height: 1.0, letterSpacing: -1.0)

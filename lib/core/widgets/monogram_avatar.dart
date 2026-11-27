@@ -3,8 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/app_colors.dart';
 
-/// Privacy-first avatar: initials on a soft tint, with an optional photo
-/// (only when consent is recorded) and a thin gold ring for emphasis.
+/// Avatar that shows a photo when one is set (fading in once loaded) and
+/// otherwise — or if the photo fails to load — calm initials on a tint.
+/// A thin gold ring can be added for emphasis.
 class MonogramAvatar extends StatelessWidget {
   const MonogramAvatar({
     super.key,
@@ -13,6 +14,7 @@ class MonogramAvatar extends StatelessWidget {
     this.background = AppColors.sage,
     this.foreground = AppColors.forest,
     this.image,
+    this.imageAlignment = Alignment.center,
     this.ring = false,
   });
 
@@ -21,6 +23,9 @@ class MonogramAvatar extends StatelessWidget {
   final Color background;
   final Color foreground;
   final ImageProvider? image;
+
+  /// Which part of a non-square photo stays in the circle.
+  final Alignment imageAlignment;
   final bool ring;
 
   String get _initials {
@@ -33,29 +38,53 @@ class MonogramAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final avatar = Container(
+    final initials = Container(
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: background,
-        shape: BoxShape.circle,
-        image: image == null
-            ? null
-            : DecorationImage(image: image!, fit: BoxFit.cover),
+      decoration: BoxDecoration(color: background, shape: BoxShape.circle),
+      child: Text(
+        _initials,
+        style: GoogleFonts.manrope(
+          fontSize: size * 0.36,
+          fontWeight: FontWeight.w700,
+          color: foreground,
+          letterSpacing: -0.3,
+        ),
       ),
-      child: image == null
-          ? Text(
-              _initials,
-              style: GoogleFonts.manrope(
-                fontSize: size * 0.36,
-                fontWeight: FontWeight.w700,
-                color: foreground,
-                letterSpacing: -0.3,
-              ),
-            )
-          : null,
     );
+
+    Widget avatar = initials;
+    if (image != null) {
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      avatar = ClipOval(
+        child: SizedBox.square(
+          dimension: size,
+          child: Image(
+            // Decode at display size — a 1280px photo for a 44px circle
+            // would waste memory.
+            image: ResizeImage(image!,
+                width: (size * dpr).round(), policy: ResizeImagePolicy.fit),
+            fit: BoxFit.cover,
+            alignment: imageAlignment,
+            excludeFromSemantics: true,
+            frameBuilder: (context, child, frame, sync) => Stack(
+              fit: StackFit.expand,
+              children: [
+                initials,
+                AnimatedOpacity(
+                  opacity: frame == null ? 0 : 1,
+                  duration: const Duration(milliseconds: 300),
+                  child: child,
+                ),
+              ],
+            ),
+            errorBuilder: (context, _, _) => initials,
+          ),
+        ),
+      );
+    }
+
     if (!ring) return avatar;
     return Container(
       padding: const EdgeInsets.all(2),

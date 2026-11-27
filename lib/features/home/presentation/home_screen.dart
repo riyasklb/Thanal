@@ -2,38 +2,37 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/feedback.dart';
 import '../../../core/widgets/fade_slide_in.dart';
 import '../../../core/widgets/floating_nav_bar.dart';
-import '../../../core/widgets/section_header.dart';
 import '../../../data/care_repository.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
-import '../../admission/admission_screen.dart';
+import '../../gallery/gallery_screen.dart';
 import '../../medication/medication_round_screen.dart';
+import '../../video/video_screen.dart';
 import 'widgets/attention_list.dart';
-import 'widgets/hero_section.dart';
+import 'widgets/event_card.dart';
 import 'widgets/home_header.dart';
+import 'widgets/home_hero.dart';
 import 'widgets/home_skeleton.dart';
-import 'widgets/homes_carousel.dart';
-import 'widgets/impact_overview.dart';
-import 'widgets/quick_actions.dart';
-import 'widgets/recent_activity.dart';
-import 'widgets/today_schedule.dart';
+import 'widgets/house_stats_card.dart';
+import 'widgets/moments_row.dart';
+import 'widgets/serif_section_header.dart';
+import 'widgets/updates_list.dart';
 
-/// Today — the operational home for staff across all Gandhibhavan homes.
+/// Home — a warm, editorial welcome to Gandhibhavan.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.onOpenResidents,
     required this.onOpenResident,
-    required this.onOpenSchedule,
     required this.onOpenProfile,
   });
 
   final VoidCallback onOpenResidents;
   final ValueChanged<String> onOpenResident;
-  final VoidCallback onOpenSchedule;
   final VoidCallback onOpenProfile;
 
   @override
@@ -59,25 +58,22 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return FutureBuilder<void>(
       future: _loading,
-      builder: (context, snapshot) {
-        final loading = snapshot.connectionState != ConnectionState.done;
-        return AnimatedSwitcher(
-          duration: const Duration(milliseconds: 380),
-          child: loading
-              ? const HomeSkeleton(key: ValueKey('loading'))
-              : _TodayContent(
-                  key: const ValueKey('content'),
-                  onRefresh: _refresh,
-                  widget: widget,
-                ),
-        );
-      },
+      builder: (context, snapshot) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 380),
+        child: snapshot.connectionState != ConnectionState.done
+            ? const HomeSkeleton(key: ValueKey('loading'))
+            : _HomeContent(
+                key: const ValueKey('content'),
+                onRefresh: _refresh,
+                widget: widget,
+              ),
+      ),
     );
   }
 }
 
-class _TodayContent extends StatelessWidget {
-  const _TodayContent({
+class _HomeContent extends StatelessWidget {
+  const _HomeContent({
     super.key,
     required this.onRefresh,
     required this.widget,
@@ -86,145 +82,127 @@ class _TodayContent extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final HomeScreen widget;
 
+  void _playOurHome(BuildContext context) => VideoScreen.open(
+        context,
+        title: 'Our Home',
+        subtitle: 'Gandhi Bhavan · Facebook',
+        facebookUrl: CareRepository.ourHomeVideoUrl,
+      );
+
+  void _openAttention(BuildContext context, List<AttentionItem> items) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: AppColors.ivory,
+      shape: const RoundedRectangleBorder(
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(AppRadius.xxl)),
+      ),
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.gutter, 0, AppSpacing.gutter, 4),
+                child: Text('Needs your attention',
+                    style: AppTypography.serif(24)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.gutter, 0, AppSpacing.gutter, AppSpacing.md),
+                child: Text('${items.length} things for your shift',
+                    style: Theme.of(sheet).textTheme.bodyMedium),
+              ),
+              AttentionList(
+                items: items,
+                onTap: (item) {
+                  Navigator.pop(sheet);
+                  if (item.residentId != null) {
+                    widget.onOpenResident(item.residentId!);
+                  } else if (item.action == AttentionAction.medicationRound) {
+                    MedicationRoundScreen.open(context);
+                  } else {
+                    showSoon(context, item.title);
+                  }
+                },
+              ),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final repo = state.repository;
-    final homeId = state.homeId;
+    final repo = AppScope.of(context).repository;
+    const house = CareRepository.house;
     final topInset = MediaQuery.paddingOf(context).top;
-
-    bool inScope(String? id) => homeId == null || id == null || id == homeId;
-
-    final homes = homeId == null
-        ? CareRepository.homes
-        : [CareRepository.homeById(homeId)];
-    final residents = homes.fold<int>(0, (s, h) => s + h.residents);
-    final present = homes.fold<int>(0, (s, h) => s + h.present);
-    final away = residents - present;
-    final staff = homes.fold<int>(0, (s, h) => s + h.staffOnDuty);
-    final attention = repo.attention().where((a) => inScope(a.homeId)).toList();
-    final schedule =
-        repo.todaySchedule().where((e) => inScope(e.homeId)).toList();
-    final activity =
-        repo.recentActivity().where((a) => inScope(a.homeId)).toList();
+    final attention = repo.attention();
 
     var order = 0;
     Widget reveal(Widget child) => FadeSlideIn(
-          delay: Duration(milliseconds: 50 * order++),
+          delay: Duration(milliseconds: 60 * order++),
           child: child,
         );
 
-    void openAttention(AttentionItem item) {
-      if (item.residentId != null) {
-        widget.onOpenResident(item.residentId!);
-      } else if (item.action == AttentionAction.medicationRound) {
-        MedicationRoundScreen.open(context);
-      } else {
-        showSoon(context, item.title);
-      }
-    }
-
     final sections = <Widget>[
-      reveal(HomeHeader(
+      reveal(HomeHero(
+        header: HomeHeader(
+          userName: 'Admin',
+          houseName: house.name,
+          place: house.place,
+          unreadCount: attention.length,
+          photo: const NetworkImage(CareRepository.userPhotoUrl),
+          photoAlignment: CareRepository.userPhotoAlignment,
+          onNotifications: () => _openAttention(context, attention),
+          onProfile: widget.onOpenProfile,
+        ),
         userName: 'Admin',
-        organization: CareRepository.organization,
-        organizationLine: CareRepository.organizationLine,
-        unreadCount: attention.length,
-        onNotifications: () => showSoon(context, 'Notifications'),
-        onProfile: widget.onOpenProfile,
+        imageUrl: CareRepository.heroImageUrl,
+        onPlay: () => _playOurHome(context),
       )),
-      const SizedBox(height: AppSpacing.xl),
-      reveal(HeroSection(
-        caption: '$present residents safe at home today',
+      reveal(HouseStatsCard(house: house, onTap: widget.onOpenResidents)),
+      const SizedBox(height: 32),
+      reveal(SerifSectionHeader(
+        title: 'Our Moments',
+        subtitle: 'Life at Gandhibhavan',
+        actionLabel: 'View Gallery',
+        onAction: () => GalleryScreen.open(context),
       )),
-      const SizedBox(height: AppSpacing.section),
-      reveal(CensusOverview(
-        eyebrow: homeId == null ? 'Across all homes' : homes.first.shortName,
-        trailing: 'Live',
-        figures: [
-          CensusFigure(residents, 'Residents\nin care',
-              Icons.favorite_border_rounded),
-          CensusFigure(away, 'In hospital\nor on leave',
-              Icons.local_hospital_outlined),
-          CensusFigure(staff, 'Staff\non duty', Icons.badge_outlined),
-        ],
+      const SizedBox(height: 14),
+      reveal(MomentsRow(
+        moments: CareRepository.moments,
+        onTap: (m) => switch (m.kind) {
+          MomentKind.videos => _playOurHome(context),
+          MomentKind.events =>
+            GalleryScreen.open(context, category: GalleryCategory.celebrations),
+          MomentKind.homes =>
+            GalleryScreen.open(context, category: GalleryCategory.team),
+          _ => GalleryScreen.open(context),
+        },
       )),
-      const SizedBox(height: AppSpacing.section),
-      reveal(SectionHeader(
-        title: 'Needs attention',
-        subtitle: attention.isEmpty
-            ? null
-            : '${attention.length} items for your shift',
-        actionLabel: attention.isEmpty ? null : 'View all',
-        onAction: () => showSoon(context, 'Alerts'),
+      const SizedBox(height: 16),
+      reveal(EventCard(
+        event: repo.nextEvent(),
+        onTap: () => showSoon(context, 'Event details'),
       )),
-      const SizedBox(height: AppSpacing.md),
-      reveal(AttentionList(items: attention, onTap: openAttention)),
-      const SizedBox(height: AppSpacing.section),
-      reveal(const SectionHeader(title: 'Quick actions')),
-      const SizedBox(height: AppSpacing.md),
-      reveal(QuickActions(actions: [
-        QuickAction(
-          label: 'New Admission',
-          caption: state.admissionDraft == null
-              ? 'Register a resident'
-              : 'Continue saved draft',
-          icon: Icons.person_add_alt_outlined,
-          emphasis: true,
-          onTap: () => AdmissionScreen.open(context),
-        ),
-        QuickAction(
-          label: 'Medication Round',
-          caption: 'Mark doses given',
-          icon: Icons.medication_outlined,
-          onTap: () => MedicationRoundScreen.open(context),
-        ),
-        QuickAction(
-          label: 'Roll Call',
-          caption: 'Daily headcount',
-          icon: Icons.fact_check_outlined,
-          onTap: () => showSoon(context, 'Roll call'),
-        ),
-        QuickAction(
-          label: 'Visitor Check-in',
-          caption: 'Verify & log a visit',
-          icon: Icons.how_to_reg_outlined,
-          onTap: () => showSoon(context, 'Visitor check-in'),
-        ),
-      ])),
-      if (homeId == null) ...[
-        const SizedBox(height: AppSpacing.section),
-        reveal(SectionHeader(
-          title: 'Our homes',
-          subtitle: '${CareRepository.homes.length} homes on the Pathanapuram campus',
-          actionLabel: 'Residents',
-          onAction: widget.onOpenResidents,
-        )),
-        const SizedBox(height: AppSpacing.md),
-        reveal(HomesCarousel(
-          homes: CareRepository.homes,
-          onHomeTap: (h) {
-            state.selectHome(h.id);
-            widget.onOpenResidents();
-          },
-        )),
-      ],
-      const SizedBox(height: AppSpacing.section),
-      reveal(SectionHeader(
-        title: 'Today',
-        subtitle: 'Appointments, visits & activities',
-        actionLabel: 'Schedule',
-        onAction: widget.onOpenSchedule,
+      const SizedBox(height: 32),
+      reveal(SerifSectionHeader(
+        title: 'Latest Updates',
+        actionLabel: 'See All',
+        onAction: () => showSoon(context, 'All updates'),
       )),
-      const SizedBox(height: AppSpacing.xxs),
-      reveal(TodaySchedule(events: schedule)),
-      if (activity.isNotEmpty) ...[
-        const SizedBox(height: AppSpacing.xxl),
-        reveal(const SectionHeader(title: 'Recent activity')),
-        const SizedBox(height: AppSpacing.md),
-        reveal(RecentActivity(items: activity)),
-      ],
-      SizedBox(height: FloatingNavBar.occupiedHeight(context) + AppSpacing.md),
+      const SizedBox(height: 14),
+      reveal(UpdatesList(
+        updates: repo.updates(),
+        onTap: (u) => showSoon(context, u.title),
+      )),
+      SizedBox(height: FloatingNavBar.occupiedHeight(context)),
     ];
 
     return Stack(
@@ -235,7 +213,7 @@ class _TodayContent extends StatelessWidget {
           backgroundColor: AppColors.surface,
           edgeOffset: topInset,
           child: ListView(
-            padding: EdgeInsets.only(top: topInset + AppSpacing.xs),
+            padding: EdgeInsets.only(top: topInset),
             physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics(),
             ),

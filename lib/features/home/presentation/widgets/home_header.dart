@@ -2,29 +2,31 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/utils/formatters.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/monogram_avatar.dart';
 import '../../../../core/widgets/pressable.dart';
-import '../../../shared/home_switcher.dart';
 import 'brand_mark.dart';
 
-/// A. Header — mark, greeting + organisation, bell, avatar; then the
-/// care-home scope switcher that filters the whole Today screen.
+/// Logo + house name + place, bell with unread dot, profile photo.
 class HomeHeader extends StatelessWidget {
   const HomeHeader({
     super.key,
     required this.userName,
-    required this.organization,
-    required this.organizationLine,
+    required this.houseName,
+    required this.place,
     required this.unreadCount,
+    this.photo,
+    this.photoAlignment = Alignment.center,
     this.onNotifications,
     this.onProfile,
   });
 
   final String userName;
-  final String organization;
-  final String organizationLine;
+  final String houseName;
+  final String place;
   final int unreadCount;
+  final ImageProvider? photo;
+  final Alignment photoAlignment;
   final VoidCallback? onNotifications;
   final VoidCallback? onProfile;
 
@@ -33,104 +35,114 @@ class HomeHeader extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-          AppSpacing.gutter, AppSpacing.xs, AppSpacing.gutter, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+          AppSpacing.gutter, AppSpacing.xs, AppSpacing.md, 0),
+      child: Row(
         children: [
-          Row(
-            children: [
-              const BrandMark(size: 42),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          Container(
+            width: 50,
+            height: 50,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(15),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.forest.withValues(alpha: 0.12),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: const BrandMark(size: 44, shadow: false),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  houseName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.serif(22, height: 1.15),
+                ),
+                const SizedBox(height: 2),
+                Row(
                   children: [
-                    Text(
-                      organization,
-                      style: text.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      organizationLine,
-                      style: text.bodySmall?.copyWith(fontSize: 11.5),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const Icon(Icons.location_on_rounded,
+                        size: 14, color: AppColors.charcoal),
+                    const SizedBox(width: 3),
+                    Flexible(
+                      child: Text(place,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodySmall?.copyWith(
+                              color: AppColors.charcoal, fontSize: 13)),
                     ),
                   ],
                 ),
-              ),
-              _NotificationButton(count: unreadCount, onTap: onNotifications),
-              const SizedBox(width: AppSpacing.xs),
-              Pressable(
-                onTap: onProfile,
-                semanticLabel: 'Profile, $userName',
-                child: SizedBox.square(
-                  dimension: AppSpacing.minTouch + 2,
-                  child: Center(
-                    child: MonogramAvatar(
-                      name: userName,
-                      size: 38,
-                      ring: true,
-                      background: AppColors.cream,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: AppSpacing.xl),
-          Text('${Formatters.greeting()}, $userName',
-              style: text.bodyLarge),
-          const SizedBox(height: AppSpacing.sm),
-          const HomeSwitcherChip(),
-        ],
-      ),
-    );
-  }
-}
-
-class _NotificationButton extends StatelessWidget {
-  const _NotificationButton({required this.count, this.onTap});
-
-  final int count;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      onTap: onTap,
-      semanticLabel:
-          count > 0 ? 'Notifications, $count unread' : 'Notifications',
-      child: Container(
-        width: AppSpacing.minTouch,
-        height: AppSpacing.minTouch,
-        decoration: const BoxDecoration(
-          color: AppColors.cream,
-          shape: BoxShape.circle,
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            const Icon(Icons.notifications_none_rounded,
-                size: 23, color: AppColors.charcoal),
-            if (count > 0)
-              Positioned(
-                top: 10,
-                right: 11,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: AppColors.attention,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.cream, width: 2),
-                  ),
-                ),
+          Pressable(
+            onTap: onNotifications,
+            semanticLabel: unreadCount > 0
+                ? 'Notifications, $unreadCount need attention'
+                : 'Notifications',
+            child: SizedBox.square(
+              dimension: 44,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  const Icon(Icons.notifications_none_rounded,
+                      size: 26, color: AppColors.charcoal),
+                  if (unreadCount > 0)
+                    Positioned(
+                      top: 9,
+                      right: 10,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD93B30),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.ivory, width: 1.5),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-          ],
-        ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Pressable(
+            onTap: onProfile,
+            semanticLabel: 'Profile and menu, $userName',
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.ivory,
+                border: Border.all(color: AppColors.gold, width: 1.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.forest.withValues(alpha: 0.12),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: MonogramAvatar(
+                name: userName,
+                size: 42,
+                image: photo,
+                imageAlignment: photoAlignment,
+                background: AppColors.cream,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

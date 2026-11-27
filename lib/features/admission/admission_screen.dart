@@ -5,7 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/widgets/form_fields.dart';
 import '../../data/admission_draft.dart';
-import '../../data/care_repository.dart';
+import '../../data/api/seed.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
 import 'admission_success_screen.dart';
@@ -61,7 +61,6 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
     switch (step) {
       case 0:
         if (d.careType == null) e.add('care');
-        if (d.homeId == null) e.add('home');
       case 1:
         if (!d.nameUnknown && d.fullName.trim().length < 2) e.add('name');
         if (d.gender == null) e.add('gender');
@@ -113,37 +112,61 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
     if (d.step > 0) _goTo(d.step - 1);
   }
 
-  void _submit() {
+  bool _submitting = false;
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    _submitting = true;
     final type = d.careType!;
+    final now = DateTime.now();
+    final age = int.tryParse(d.age) ?? 0;
+    final contactRelation = d.contactRelation.trim().isEmpty
+        ? 'Contact'
+        : d.contactRelation.trim();
     final resident = Resident(
       id: _app.nextResidentId(type),
       fullName: d.displayName,
-      age: int.parse(d.age),
+      // Only an age is captured at the gate — store an estimated birth date.
+      dateOfBirth: DateTime(now.year - age, now.month, now.day),
+      dobApproximate: d.ageApproximate,
       gender: d.gender!,
       careType: type,
-      homeId: d.homeId!,
       room: d.bed!,
-      admittedOn: DateTime.now(),
+      admittedOn: now,
       status: ResidentStatus.present,
       mobility: d.mobility!,
       bloodGroup: d.bloodGroup,
       diet: d.diet,
       caseWorker: 'To be assigned',
+      photoUrl: Seed.avatar(d.displayName, type),
+      nativePlace: d.nativePlace.trim(),
+      language: d.motherTongue,
       allergies: d.allergies.trim().isEmpty
           ? const []
           : d.allergies.split(',').map((a) => a.trim()).toList(),
-      conditions: d.conditions.toList(),
-      contacts: d.noFamily || d.contactName.trim().isEmpty
+      conditions: [
+        for (final (i, c) in d.conditions.indexed)
+          MedicalCondition(
+            id: 'MC-NEW-$i',
+            name: c,
+            severity: ConditionSeverity.moderate,
+            since: now,
+            notes: 'Noted on admission — pending doctor review',
+          ),
+      ],
+      approvedVisitors: d.noFamily || d.contactName.trim().isEmpty
           ? const []
           : [
-              Contact(
+              ApprovedVisitor(
+                id: 'AV-NEW-0',
                 name: d.contactName.trim(),
-                relation: d.contactRelation.trim().isEmpty
-                    ? 'Contact'
-                    : d.contactRelation.trim(),
+                relation: contactRelation,
                 phoneLast4: d.contactPhone.length >= 4
                     ? d.contactPhone.substring(d.contactPhone.length - 4)
                     : '----',
+                idProof: IdProof.none,
+                approvedOn: now,
+                isGuardian: true,
               ),
             ],
       legal: type == CareType.children
@@ -153,7 +176,7 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
                   : d.referredBy.trim(),
               caseNumber: d.reference.trim(),
               status: 'Admitted on CWC order',
-              nextHearing: DateTime.now().add(const Duration(days: 14)),
+              nextHearing: now.add(const Duration(days: 14)),
             )
           : null,
       timeline: [
@@ -162,12 +185,21 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
           title: 'Admitted',
           detail: 'Referred by ${d.source}'
               '${d.referredBy.trim().isEmpty ? '' : ' · ${d.referredBy.trim()}'}',
-          at: DateTime.now(),
+          at: now,
         ),
       ],
     );
     final doctorReview = d.doctorReview;
-    _app.admit(resident);
+    try {
+      await _app.admit(resident);
+    } catch (e) {
+      _submitting = false;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not admit: $e')));
+      return;
+    }
+    if (!mounted) return;
     HapticFeedback.mediumImpact();
     Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
       builder: (_) => AdmissionSuccessScreen(
@@ -274,9 +306,6 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
   // -------------------------------------------------------------- Step 1
 
   List<Widget> _stepWho(BuildContext context) {
-    final homes = d.careType == null
-        ? <CareHome>[]
-        : CareRepository.homes.where((h) => h.careType == d.careType).toList();
     const subtitles = {
       CareType.children: 'Below 18, via CWC',
       CareType.elders: 'Senior citizens',
@@ -305,36 +334,15 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
                   selected: d.careType == t,
                   onTap: () => setState(() {
                     d.careType = t;
-                    final matches = CareRepository.homes
-                        .where((h) => h.careType == t)
-                        .toList();
-                    d.homeId = matches.length == 1 ? matches.first.id : null;
                     d.bed = null;
-                    d.doctorReview = t != CareType.children &&
-                        t != CareType.recovery;
+                    d.doctorReview =
+                        t != CareType.children && t != CareType.recovery;
                   }),
                 ),
               ),
           ],
         );
       }),
-      if (homes.isNotEmpty) ...[
-        const SizedBox(height: AppSpacing.xl),
-        const FieldLabel('Care home', required: true),
-        const SizedBox(height: AppSpacing.xs),
-        if (_has('home')) const ErrorNote('Choose a home.'),
-        for (final h in homes) ...[
-          HomeOption(
-            home: h,
-            selected: d.homeId == h.id,
-            onTap: () => setState(() {
-              d.homeId = h.id;
-              d.bed = null;
-            }),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-        ],
-      ],
     ];
   }
 
@@ -646,7 +654,6 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
 
   List<Widget> _stepReview(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final home = d.homeId == null ? null : CareRepository.homeById(d.homeId!);
     return [
       SwitchRow(
         title: 'No known family',
@@ -694,7 +701,7 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
       const FieldLabel('Assign a bed', required: true),
       const SizedBox(height: AppSpacing.xs),
       ChoiceWrap<String>(
-        options: [for (final b in bedsFor(home)) ChoiceOption(b, b)],
+        options: [for (final b in bedsFor(d.careType)) ChoiceOption(b, b)],
         selected: {?d.bed},
         onChanged: (s) => setState(() => d.bed = s.first),
       ),
@@ -717,8 +724,7 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
                 'Age · gender',
                 '${d.age.isEmpty ? '—' : d.age}${d.ageApproximate ? ' (approx.)' : ''} · ${d.gender ?? '—'}',
                 onTap: () => _goTo(1)),
-            ReviewRow('Care',
-                '${d.careType?.singular ?? '—'} · ${home?.shortName ?? '—'}',
+            ReviewRow('Care', d.careType?.singular ?? '—',
                 onTap: () => _goTo(0)),
             ReviewRow(
                 'Referred by',

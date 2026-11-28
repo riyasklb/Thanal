@@ -72,5 +72,7 @@
 	<string>Attach photos, videos and scanned documents to a resident's file.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Record sound with videos taken during admission.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Thanal uses Face ID so you can open the app without typing your PIN.</string>
 </dict>
 </plist>

@@ -132,8 +132,16 @@ class ResidentsStore extends ChangeNotifier {
 
   // ----------------------------------------------------------------- Writes
 
-  Future<Resident> _apply(Future<Resident> call) async {
+
+  /// Set by AppState: records who did what in the activity log.
+  void Function(String action, String detail)? audit;
+
+  Future<Resident> _apply(Future<Resident> call, [String? action]) async {
     final updated = await call;
+    if (action != null) {
+      final id = updated.id;
+      audit?.call(action, 'Resident ••${id.substring(id.length - 4)}');
+    }
     _items = [for (final r in _items) r.id == updated.id ? updated : r];
     if (!_items.any((r) => r.id == updated.id)) _items = [updated, ..._items];
     _reanalyse(updated);
@@ -141,7 +149,7 @@ class ResidentsStore extends ChangeNotifier {
     return updated;
   }
 
-  Future<Resident> admit(Resident r) => _apply(api.admit(r));
+  Future<Resident> admit(Resident r) => _apply(api.admit(r), 'Admitted resident');
 
   Future<Resident> checkIn(String id,
           {required String visitorName,
@@ -152,10 +160,10 @@ class ResidentsStore extends ChangeNotifier {
           visitorName: visitorName,
           relation: relation,
           purpose: purpose,
-          notes: notes));
+          notes: notes), 'Family visit in');
 
   Future<Resident> checkOut(String id, String visitId, {String notes = ''}) =>
-      _apply(api.checkOut(id, visitId, notes: notes));
+      _apply(api.checkOut(id, visitId, notes: notes), 'Family visit out');
 
   Future<Resident> addApprovedVisitor(String id,
           {required String name,
@@ -170,25 +178,25 @@ class ResidentsStore extends ChangeNotifier {
           phone: phone,
           idProof: idProof,
           idNumber: idNumber,
-          isGuardian: isGuardian));
+          isGuardian: isGuardian), 'Added approved visitor');
 
   Future<Resident> removeApprovedVisitor(String id, String visitorId) =>
-      _apply(api.removeApprovedVisitor(id, visitorId));
+      _apply(api.removeApprovedVisitor(id, visitorId), 'Removed approved visitor');
 
   Future<Resident> saveCondition(String id, MedicalCondition c) =>
-      _apply(api.saveCondition(id, c));
+      _apply(api.saveCondition(id, c), 'Updated a health condition');
 
   String newConditionId(String id) => api.newConditionId(id);
 
   Future<Resident> recordVitals(String id, Vitals v) =>
-      _apply(api.recordVitals(id, v));
+      _apply(api.recordVitals(id, v), 'Recorded vitals');
 
   Future<Resident> addNote(String id, String text) =>
-      _apply(api.addNote(id, text));
+      _apply(api.addNote(id, text), 'Added care note');
 
   Future<Resident> addAttachments(String id, List<Attachment> files) =>
-      _apply(api.addAttachments(id, files));
+      _apply(api.addAttachments(id, files), 'Added documents');
 
   Future<Resident> removeAttachment(String id, String attachmentId) =>
-      _apply(api.removeAttachment(id, attachmentId));
+      _apply(api.removeAttachment(id, attachmentId), 'Removed a document');
 }

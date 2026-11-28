@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/theme/app_theme.dart';
-import 'features/shell/app_shell.dart';
+import 'features/auth/auth_gate.dart';
 import 'state/app_scope.dart';
 
 class ThanalApp extends StatefulWidget {
@@ -34,10 +34,11 @@ class _ThanalAppState extends State<ThanalApp> {
           state: _state,
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
-            child: child!,
+            // Fingerprint lock sits above every page.
+            child: LockLayer(child: child!),
           ),
         ),
-        home: const AppShell(),
+        home: const AuthGate(),
       ),
     );
   }

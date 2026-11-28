@@ -11,9 +11,13 @@ import '../../../../data/models.dart';
 /// Split card: the headline figure on a curved forest panel, three
 /// supporting figures beside it, and a chevron into Residents.
 class HouseStatsCard extends StatelessWidget {
-  const HouseStatsCard({super.key, required this.house, this.onTap});
+  const HouseStatsCard(
+      {super.key, required this.house, this.onTap, this.staffCount});
 
   final HouseInfo house;
+
+  /// People in the staff list (falls back to the house figure while loading).
+  final int? staffCount;
   final VoidCallback? onTap;
 
   @override
@@ -103,8 +107,8 @@ class HouseStatsCard extends StatelessWidget {
                           icon: Icons.event_available_outlined),
                       const _Divider(),
                       _Figure(
-                          value: house.staffOnDuty,
-                          label: 'Staff on Duty',
+                          value: staffCount ?? house.staffOnDuty,
+                          label: 'Staff',
                           icon: Icons.diversity_3_outlined),
                       const Padding(
                         padding: EdgeInsets.only(right: 10, left: 2),

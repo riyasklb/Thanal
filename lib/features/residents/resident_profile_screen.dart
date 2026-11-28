@@ -38,10 +38,13 @@ class ResidentProfileScreen extends StatefulWidget {
 }
 
 class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
-  late int _tab = widget.initialTab;
+  late String _tab = _full[widget.initialTab];
   bool _revealName = false;
 
-  static const _tabs = ['Overview', 'Health', 'Visitors', 'Timeline'];
+  static const _full = ['Overview', 'Health', 'Visitors', 'Timeline'];
+
+  /// Front office sees who the resident is and their visitors — no health.
+  static const _basic = ['About', 'Visitors'];
 
   @override
   Widget build(BuildContext context) {
@@ -54,11 +57,15 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
       );
     }
     final alertCount = store.alertsFor(r.id).length;
+    final health = AppScope.of(context).auth.role.seesHealth;
+    final tabs = health ? _full : _basic;
+    final tab = tabs.contains(_tab) ? _tab : tabs.first;
 
-    final body = switch (_tab) {
-      0 => overviewTab(context, r),
-      1 => healthTab(context, r),
-      2 => visitorsTab(context, r),
+    final body = switch (tab) {
+      'Overview' => overviewTab(context, r),
+      'About' => overviewTab(context, r, basic: true),
+      'Health' => healthTab(context, r),
+      'Visitors' => visitorsTab(context, r),
       _ => timelineTab(context, r),
     };
 
@@ -80,13 +87,16 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
           SliverPersistentHeader(
             pinned: true,
             delegate: _TabsDelegate(
-              tabs: _tabs,
-              index: _tab,
-              badges: {0: alertCount, 2: r.activeVisit == null ? 0 : -1},
+              tabs: tabs,
+              index: tabs.indexOf(tab),
+              badges: {
+                if (health) 0: alertCount,
+                tabs.indexOf('Visitors'): r.activeVisit == null ? 0 : -1,
+              },
               topInset: 0,
               onTap: (i) {
                 HapticFeedback.selectionClick();
-                setState(() => _tab = i);
+                setState(() => _tab = tabs[i]);
               },
             ),
           ),
@@ -95,7 +105,7 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
                 child: Column(
-                  key: ValueKey(_tab),
+                  key: ValueKey(tab),
                   children: body,
                 ),
               ),
@@ -112,6 +122,7 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
   }
 
   Widget _header(BuildContext context, Resident r) {
+    final health = AppScope.of(context).auth.role.seesHealth;
     final text = Theme.of(context).textTheme;
     final c = r.careType;
     final name = r.isMinor && !_revealName ? r.displayName : r.fullName;
@@ -136,6 +147,7 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
                 onTap: () => Navigator.of(context).maybePop(),
               ),
               const Spacer(),
+              if (AppScope.of(context).auth.role.seesHealth)
               _CircleIcon(
                 icon: Icons.edit_note_rounded,
                 label: 'Add care note',
@@ -208,12 +220,13 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
                     ? () => showCheckInSheet(context, resident: r)
                     : () => showCheckOutSheet(context, r, r.activeVisit!),
               ),
-              if (c.tracksVitals)
+              if (c.tracksVitals && health)
                 _QuickAction(
                   icon: Icons.monitor_heart_outlined,
                   label: 'Vitals',
                   onTap: () => showRecordVitalsSheet(context, r),
                 ),
+              if (health)
               _QuickAction(
                 icon: Icons.health_and_safety_outlined,
                 label: 'Condition',

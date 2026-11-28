@@ -8,11 +8,36 @@ import '../../alerts/alert_card.dart';
 import '../sheets/document_sheets.dart';
 import '../widgets/profile_parts.dart';
 
-List<Widget> overviewTab(BuildContext context, Resident r) {
+/// [basic]: only who they are — for front office (no health or legal).
+List<Widget> overviewTab(BuildContext context, Resident r,
+    {bool basic = false}) {
   final text = Theme.of(context).textTheme;
   final alerts = AppScope.of(context).store.alertsFor(r.id);
   final now = DateTime.now();
   final bday = r.daysToBirthday(now);
+
+  final about = ProfileSection(
+      title: 'About',
+      child: InfoCard(children: [
+        FactRow(
+          icon: Icons.cake_outlined,
+          label: r.dobApproximate ? 'Born' : 'Birthday',
+          value: r.dobApproximate
+              ? 'Around ${r.dateOfBirth.year} · estimated'
+              : '${Formatters.fullDate(r.dateOfBirth)}'
+                  '${bday == 0 ? ' · Today 🎂' : bday <= 30 ? ' · in $bday days' : ''}',
+        ),
+        if (r.nativePlace.isNotEmpty)
+          FactRow(icon: Icons.home_work_outlined, label: 'Native place', value: r.nativePlace),
+        FactRow(icon: Icons.translate_rounded, label: 'Language', value: r.language),
+        FactRow(
+            icon: Icons.event_available_outlined,
+            label: 'Admitted',
+            value: '${Formatters.fullDate(r.admittedOn)} · ${Formatters.since(r.admittedOn)}'),
+        FactRow(icon: Icons.tag_rounded, label: 'Register no.', value: r.id, last: true),
+      ]),
+    );
+  if (basic) return [about];
 
   return [
     ProfileSection(
@@ -66,27 +91,7 @@ List<Widget> overviewTab(BuildContext context, Resident r) {
             last: true),
       ]),
     ),
-    ProfileSection(
-      title: 'About',
-      child: InfoCard(children: [
-        FactRow(
-          icon: Icons.cake_outlined,
-          label: r.dobApproximate ? 'Born' : 'Birthday',
-          value: r.dobApproximate
-              ? 'Around ${r.dateOfBirth.year} · estimated'
-              : '${Formatters.fullDate(r.dateOfBirth)}'
-                  '${bday == 0 ? ' · Today 🎂' : bday <= 30 ? ' · in $bday days' : ''}',
-        ),
-        if (r.nativePlace.isNotEmpty)
-          FactRow(icon: Icons.home_work_outlined, label: 'Native place', value: r.nativePlace),
-        FactRow(icon: Icons.translate_rounded, label: 'Language', value: r.language),
-        FactRow(
-            icon: Icons.event_available_outlined,
-            label: 'Admitted',
-            value: '${Formatters.fullDate(r.admittedOn)} · ${Formatters.since(r.admittedOn)}'),
-        FactRow(icon: Icons.tag_rounded, label: 'Register no.', value: r.id, last: true),
-      ]),
-    ),
+    about,
     if (r.goals.isNotEmpty)
       ProfileSection(
         title: r.isMinor ? 'Individual care plan' : 'Care plan',

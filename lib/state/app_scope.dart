@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../data/admission_draft.dart';
 import '../data/care_repository.dart';
 import '../data/models.dart';
+import 'app_lock.dart';
+import 'auth_store.dart';
 import 'guests_store.dart';
 import 'residents_store.dart';
 import 'staff_store.dart';
@@ -14,18 +16,57 @@ class AppState extends ChangeNotifier {
       {CareRepository? repository,
       ResidentsStore? store,
       GuestsStore? guests,
-      StaffStore? staff})
+      StaffStore? staff,
+      AuthStore? auth,
+      AppLock? lock})
       : repository = repository ?? CareRepository(),
         store = store ?? ResidentsStore(),
         guests = guests ?? GuestsStore(),
-        staff = staff ?? StaffStore() {
+        staff = staff ?? StaffStore(),
+        auth = auth ?? AuthStore(),
+        lock = lock ?? AppLock() {
     this.store.addListener(notifyListeners);
     this.guests.addListener(notifyListeners);
     this.staff.addListener(notifyListeners);
+    this.auth.addListener(notifyListeners);
+    this.lock.addListener(notifyListeners);
+    // Every change is stamped with who made it.
+    this.store.audit = this.auth.log;
+    this.guests.audit = this.auth.log;
+    this.staff.audit = this.auth.log;
     this.store.load();
-    this.guests.load();
-    this.staff.load();
+    // The staff list lives in Supabase: load it once someone is signed in.
+    this.auth.addListener(_onAuth);
+    this.auth.start(this.staff);
   }
+
+  String? _signedIn;
+
+  void _onAuth() {
+    final me = auth.current;
+    final id = me == null || me.mustSetPin ? null : me.id;
+    if (id == _signedIn) return;
+    _signedIn = id;
+    // Opening the app with a saved session asks for the fingerprint;
+    // having just typed the PIN doesn't.
+    lock.attach(id, lockNow: auth.restored);
+    if (id == null) {
+      staff.clear();
+      guests.stop();
+    } else {
+      guests.start();
+      // Logins show staff photos, so refresh them once the list is in.
+      staff.load().then((_) {
+        if (auth.role.managesLogins) auth.loadAccounts().catchError((_) {});
+      });
+    }
+  }
+
+  /// Who is signed in, and what their role allows.
+  final AuthStore auth;
+
+  /// Fingerprint unlock for this phone.
+  final AppLock lock;
 
   final CareRepository repository;
   final ResidentsStore store;
@@ -72,6 +113,11 @@ class AppState extends ChangeNotifier {
     store.removeListener(notifyListeners);
     guests.removeListener(notifyListeners);
     staff.removeListener(notifyListeners);
+    auth.removeListener(notifyListeners);
+    auth.removeListener(_onAuth);
+    auth.dispose();
+    lock.removeListener(notifyListeners);
+    lock.dispose();
     store.dispose();
     guests.dispose();
     staff.dispose();

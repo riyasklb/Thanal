@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/floating_nav_bar.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/formatters.dart';
@@ -22,9 +23,13 @@ import 'guest_sheets.dart';
 /// Gate & reception: everyone who comes in — family visiting a resident,
 /// and guests visiting the house (donors, meal sponsors, groups, volunteers).
 class VisitorsScreen extends StatefulWidget {
-  const VisitorsScreen({super.key, this.initialTab = 0});
+  const VisitorsScreen({super.key, this.initialTab = 0, this.asTab = false});
 
   final int initialTab;
+
+  /// Shown as a bottom-nav tab (front office): no back button, and room
+  /// for the nav bar.
+  final bool asTab;
 
   static Future<void> open(BuildContext context, {int tab = 0}) =>
       Navigator.of(context).push(MaterialPageRoute<void>(
@@ -62,9 +67,14 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
     final givenToday =
         guests.doneOn(now).where((g) => g.purpose.gives).length;
 
+    final navSpace =
+        widget.asTab ? FloatingNavBar.occupiedHeight(context) - 8 : 0.0;
     return Scaffold(
       backgroundColor: AppColors.ivory,
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: navSpace),
+        child: FloatingActionButton.extended(
+        key: const ValueKey('visitor-check-in'),
         onPressed: () async {
           await showCheckInChooser(context);
           if (mounted) setState(() => _tab = 0);
@@ -74,19 +84,22 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
         icon: const Icon(Icons.login_rounded),
         label: const Text('Check in'),
       ),
+      ),
       body: SafeArea(
         bottom: false,
         child: ListView(
           physics: const BouncingScrollPhysics(),
           padding: EdgeInsets.only(
-              bottom: MediaQuery.paddingOf(context).bottom + 100),
+              bottom: MediaQuery.paddingOf(context).bottom + 100 + navSpace),
           children: [
             PageHeader(
+              showBack: !widget.asTab,
               title: 'Visitors',
               subtitle: 'Gate & reception · ${Formatters.dayDate(now)}',
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (app.auth.role.seesDonations) ...[
                   IconButton(
                     tooltip: 'Donors',
                     onPressed: () => DonorsScreen.open(context),
@@ -99,6 +112,7 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
                         color: AppColors.forest),
                   ),
                   const SizedBox(width: 8),
+                  ],
                   IconButton(
                     tooltip: 'Book a visit',
                     onPressed: () => showGuestSheet(context, booking: true),

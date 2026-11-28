@@ -34,7 +34,9 @@ class DepartmentScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.ivory,
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: !AppScope.of(context).auth.role.canEditStaff
+          ? null
+          : FloatingActionButton.extended(
         onPressed: () => showStaffForm(context, department: d),
         backgroundColor: AppColors.forest,
         foregroundColor: AppColors.ivory,

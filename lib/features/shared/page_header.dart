@@ -12,7 +12,11 @@ class PageHeader extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.trailing,
+    this.showBack = true,
   });
+
+  /// False when the page is a bottom-nav tab.
+  final bool showBack;
 
   final String title;
   final String? subtitle;
@@ -25,6 +29,7 @@ class PageHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (showBack) ...[
           Pressable(
             onTap: () => Navigator.of(context).maybePop(),
             semanticLabel: 'Back',
@@ -38,6 +43,8 @@ class PageHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
+          ] else
+            const SizedBox(width: 4),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

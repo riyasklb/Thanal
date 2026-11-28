@@ -3,7 +3,8 @@ import 'package:flutter/foundation.dart';
 import '../data/staff/staff.dart';
 import '../data/staff/staff_api.dart';
 
-/// Cache over [StaffApi] — the house team, department by department.
+/// Cache over [StaffApi] (Supabase) — the house team, department by
+/// department. Loaded after sign-in; cleared on sign-out.
 class StaffStore extends ChangeNotifier {
   StaffStore({StaffApi? api}) : api = api ?? StaffApi();
 
@@ -11,12 +12,28 @@ class StaffStore extends ChangeNotifier {
   final _items = <String, Staff>{};
   bool loaded = false;
 
+  /// Why the last load failed (shown with a "Try again" button).
+  String? error;
+
   Future<void> load() async {
-    final list = await api.list();
-    _items
-      ..clear()
-      ..addEntries(list.map((s) => MapEntry(s.id, s)));
-    loaded = true;
+    try {
+      final list = await api.list();
+      _items
+        ..clear()
+        ..addEntries(list.map((s) => MapEntry(s.id, s)));
+      loaded = true;
+      error = null;
+    } catch (e) {
+      error = '$e';
+    }
+    notifyListeners();
+  }
+
+  /// Signed out: forget the list on this phone.
+  void clear() {
+    _items.clear();
+    loaded = false;
+    error = null;
     notifyListeners();
   }
 
@@ -72,8 +89,12 @@ class StaffStore extends ChangeNotifier {
     }).toList();
   }
 
+  /// Set by AppState: records who did what in the activity log.
+  void Function(String action, String detail)? audit;
+
   Future<Staff> add(Staff s) async {
     final saved = await api.add(s);
+    audit?.call('Added staff', '${saved.name} · ${saved.role}');
     _items[saved.id] = saved;
     notifyListeners();
     return saved;
@@ -81,13 +102,16 @@ class StaffStore extends ChangeNotifier {
 
   Future<Staff> update(Staff s) async {
     final saved = await api.update(s);
+    audit?.call('Updated staff', '${saved.name} · ${saved.role}');
     _items[saved.id] = saved;
     notifyListeners();
     return saved;
   }
 
   Future<void> remove(String id) async {
+    final name = _items[id]?.name ?? id;
     await api.remove(id);
+    audit?.call('Removed staff', name);
     _items.remove(id);
     notifyListeners();
   }

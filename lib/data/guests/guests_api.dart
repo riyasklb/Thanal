@@ -1,125 +1,246 @@
-import 'dart:math';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../api/residents_api.dart' show ApiException;
 import 'donor.dart';
 import 'guest_visit.dart';
 
-/// Dummy REST backend for guest visits (`/guests`). Behaves like a server:
-/// latency, validation, pass numbers and receipt numbers.
+/// Guests at the gate, donations and donor profiles on Supabase
+/// (`guest_visits`, `donors`). Visitor pass numbers and receipt numbers are
+/// given by the database, so two phones never hand out the same one.
+/// Who can see what is enforced there too (nurses see visits but not donor
+/// profiles).
 class GuestsApi {
-  GuestsApi({DateTime? now}) {
-    final t = now ?? DateTime.now();
-    for (final g in [..._seed(t), ..._pastRecord(t)]) {
-      _db[g.id] = g;
-    }
-    for (final d in _seedDonors(t)) {
-      _donors[d.id] = d;
-    }
-    _pass = _db.values
-        .where((g) => g.checkIn != null && _sameDay(g.checkIn!, t))
-        .fold(0, (m, g) => max(m, g.passNo));
+  GuestsApi({SupabaseClient? client}) : _client = client;
+
+  SupabaseClient? _client;
+  SupabaseClient get _db => _client ??= Supabase.instance.client;
+
+  // ------------------------------------------------------------- Mapping
+
+  /// `inHouse` → `in_house`.
+  static String _snake(String camel) => camel.replaceAllMapped(
+      RegExp('[A-Z]'), (m) => '_${m[0]!.toLowerCase()}');
+
+  static T _enum<T extends Enum>(List<T> values, Object? key, T fallback) =>
+      values.where((v) => _snake(v.name) == key).firstOrNull ?? fallback;
+
+  static T? _maybe<T extends Enum>(List<T> values, Object? key) =>
+      key == null ? null : values.where((v) => _snake(v.name) == key).firstOrNull;
+
+  static DateTime? _time(Object? v) =>
+      v == null ? null : DateTime.parse(v as String).toLocal();
+
+  static String? _iso(DateTime? d) => d?.toUtc().toIso8601String();
+
+  static List<String> _strings(Object? v) =>
+      [for (final x in (v as List? ?? const [])) '$x'];
+
+  GuestVisit _visit(Map<String, dynamic> r) {
+    final created = _time(r['created_at']) ?? DateTime.now();
+    final status =
+        _enum(GuestStatus.values, r['status'], GuestStatus.expected);
+    final checkIn = _time(r['check_in']);
+    final checkOut = _time(r['check_out']);
+    final done = status == GuestStatus.done;
+    return GuestVisit(
+      id: '${r['id']}',
+      passNo: r['pass_no'] as int? ?? 0,
+      name: r['name'] as String? ?? '',
+      phone: r['phone'] as String? ?? '',
+      organisation: r['organisation'] as String? ?? '',
+      groupSize: r['group_size'] as int? ?? 1,
+      purpose: _enum(GuestPurpose.values, r['purpose'], GuestPurpose.enquiry),
+      status: status,
+      expectedAt: _time(r['expected_at']),
+      // Lists sort by these, so finished records always have them.
+      checkIn: checkIn ??
+          (done || status == GuestStatus.inHouse ? created : null),
+      checkOut: checkOut ?? (done ? (checkIn ?? created) : null),
+      occasion: r['occasion'] as String? ?? '',
+      meal: _maybe(MealSlot.values, r['meal']),
+      servings: r['servings'] as int? ?? 0,
+      items: _strings(r['items']),
+      amount: r['amount'] as int? ?? 0,
+      payMode: _maybe(PayMode.values, r['pay_mode']),
+      receiptNo: r['receipt_no'] as String? ?? '',
+      activity: r['activity'] as String? ?? '',
+      escort: r['escort'] as String? ?? '',
+      photoConsent: r['photo_consent'] as bool? ?? false,
+      notes: r['notes'] as String? ?? '',
+      thanked: r['thanked'] as bool? ?? false,
+      donorId: r['donor_id'] == null ? null : '${r['donor_id']}',
+      inPerson: r['in_person'] as bool? ?? true,
+      reference: r['reference'] as String? ?? '',
+    );
   }
 
-  final _db = <String, GuestVisit>{};
-  final _donors = <String, Donor>{};
-  int _donorSeq = 20;
-  final _rand = Random(7);
-  int _seq = 100;
-  int _pass = 0;
-  int _receipt = 2417;
+  /// Fields a new record carries (status, numbers and times are set by
+  /// each action and by the database).
+  Map<String, dynamic> _details(GuestVisit g) => {
+        'name': g.name.trim(),
+        'phone': g.phone.trim(),
+        'organisation': g.organisation.trim(),
+        'group_size': g.groupSize < 1 ? 1 : g.groupSize,
+        'purpose': _snake(g.purpose.name),
+        'occasion': g.occasion.trim(),
+        'meal': g.meal == null ? null : _snake(g.meal!.name),
+        'servings': g.servings,
+        'items': g.items,
+        'amount': g.amount,
+        'pay_mode': g.payMode == null ? null : _snake(g.payMode!.name),
+        'activity': g.activity.trim(),
+        'notes': g.notes.trim(),
+        'donor_id': g.donorId == null ? null : int.tryParse(g.donorId!),
+      };
 
-  Future<void> _latency() =>
-      Future.delayed(Duration(milliseconds: 300 + _rand.nextInt(300)));
+  Donor _donor(Map<String, dynamic> r) => Donor(
+        id: '${r['id']}',
+        name: r['name'] as String? ?? '',
+        kind: _enum(DonorKind.values, r['kind'], DonorKind.person),
+        since: r['since'] == null
+            ? DateTime.now()
+            : DateTime.parse(r['since'] as String),
+        phone: r['phone'] as String? ?? '',
+        organisation: r['organisation'] as String? ?? '',
+        place: r['place'] as String? ?? '',
+        email: r['email'] as String? ?? '',
+        tags: _strings(r['tags']),
+        remember: [
+          for (final x in (r['remember'] as List? ?? const []))
+            if (x is Map)
+              RememberDate(
+                label: '${x['label'] ?? ''}',
+                month: (x['month'] as num?)?.toInt() ?? 1,
+                day: (x['day'] as num?)?.toInt() ?? 1,
+              ),
+        ],
+        notes: r['notes'] as String? ?? '',
+        okToContact: r['ok_to_contact'] as bool? ?? true,
+        anonymous: r['anonymous'] as bool? ?? false,
+      );
 
-  String _id() => 'G-${_seq++}';
+  Map<String, dynamic> _donorRow(Donor d) => {
+        'name': d.name.trim(),
+        'kind': d.kind.name,
+        'phone': d.phone.trim(),
+        'organisation': d.organisation.trim(),
+        'place': d.place.trim(),
+        'email': d.email.trim(),
+        'tags': d.tags,
+        'remember': [
+          for (final m in d.remember)
+            {'label': m.label, 'month': m.month, 'day': m.day}
+        ],
+        'notes': d.notes.trim(),
+        'ok_to_contact': d.okToContact,
+        'anonymous': d.anonymous,
+      };
 
-  static bool _sameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
+  // ------------------------------------------------------------- Errors
 
-  GuestVisit _get(String id) =>
-      _db[id] ?? (throw ApiException('Visit not found.'));
+  Never _fail(Object e, String fallback) {
+    if (e is ApiException) throw e;
+    final s = e.toString();
+    if (s.contains('SocketException') ||
+        s.contains('ClientException') ||
+        s.contains('Failed host lookup') ||
+        s.contains('TimeoutException')) {
+      throw ApiException(
+          'Can’t reach the server. Check the internet and try again.');
+    }
+    if (e is PostgrestException) {
+      if (e.code == '42501') {
+        throw ApiException('Your role can’t make this change.');
+      }
+      if (e.code == '23514') {
+        throw ApiException('Please check the phone number and the details.');
+      }
+    }
+    throw ApiException(fallback);
+  }
 
-  /// GET /guests
+  Future<GuestVisit> _insert(Map<String, dynamic> row, String fallback) async {
+    try {
+      return _visit(
+          await _db.from('guest_visits').insert(row).select().single());
+    } catch (e) {
+      _fail(e, fallback);
+    }
+  }
+
+  Future<GuestVisit> _update(
+      String id, Map<String, dynamic> row, String fallback) async {
+    try {
+      return _visit(await _db
+          .from('guest_visits')
+          .update(row)
+          .eq('id', int.parse(id))
+          .select()
+          .single());
+    } catch (e) {
+      _fail(e, fallback);
+    }
+  }
+
+  void _checkPhone(String phone) {
+    if (phone.isNotEmpty && !RegExp(r'^\d{10}$').hasMatch(phone)) {
+      throw ApiException('Phone should be 10 digits.');
+    }
+  }
+
+  // --------------------------------------------------------- Guest visits
+
   Future<List<GuestVisit>> list() async {
-    await _latency();
-    return _db.values.toList();
+    try {
+      final rows = await _db
+          .from('guest_visits')
+          .select()
+          .order('created_at', ascending: false)
+          .limit(5000);
+      return [for (final r in rows) _visit(r)];
+    } catch (e) {
+      _fail(e, 'Couldn’t load the visitors.');
+    }
   }
 
-  /// POST /guests (status: expected)
+  /// A booking for later.
   Future<GuestVisit> book(GuestVisit g) async {
-    await _latency();
     if (g.expectedAt == null) throw ApiException('Choose a date and time.');
-    if (g.expectedAt!.isBefore(DateTime.now().subtract(const Duration(hours: 1)))) {
+    if (g.expectedAt!
+        .isBefore(DateTime.now().subtract(const Duration(hours: 1)))) {
       throw ApiException('That time has already passed.');
     }
-    final saved = GuestVisit(
-      id: _id(),
-      name: g.name,
-      phone: g.phone,
-      organisation: g.organisation,
-      groupSize: g.groupSize,
-      purpose: g.purpose,
-      status: GuestStatus.expected,
-      expectedAt: g.expectedAt,
-      occasion: g.occasion,
-      meal: g.meal,
-      servings: g.servings,
-      items: g.items,
-      amount: g.amount,
-      payMode: g.payMode,
-      activity: g.activity,
-      notes: g.notes,
-      donorId: g.donorId,
-    );
-    return _db[saved.id] = saved;
+    _checkPhone(g.phone);
+    return _insert({
+      ..._details(g),
+      'status': 'expected',
+      'expected_at': _iso(g.expectedAt),
+    }, 'Couldn’t save the booking. Please try again.');
   }
 
-  /// POST /guests/walk-in (status: inHouse, pass issued)
+  /// Someone at the gate now: the database gives the pass number.
   Future<GuestVisit> walkIn(GuestVisit g) async {
-    await _latency();
-    final saved = GuestVisit(
-      id: _id(),
-      passNo: ++_pass,
-      name: g.name,
-      phone: g.phone,
-      organisation: g.organisation,
-      groupSize: g.groupSize,
-      purpose: g.purpose,
-      status: GuestStatus.inHouse,
-      checkIn: DateTime.now(),
-      occasion: g.occasion,
-      meal: g.meal,
-      servings: g.servings,
-      items: g.items,
-      amount: g.amount,
-      payMode: g.payMode,
-      activity: g.activity,
-      escort: g.escort,
-      photoConsent: g.photoConsent,
-      notes: g.notes,
-      donorId: g.donorId,
-    );
-    return _db[saved.id] = saved;
+    _checkPhone(g.phone);
+    return _insert({
+      ..._details(g),
+      'status': 'in_house',
+      'check_in': _iso(DateTime.now()),
+      'escort': g.escort.trim(),
+      'photo_consent': g.photoConsent,
+    }, 'Couldn’t check them in. Please try again.');
   }
 
-  /// PATCH /guests/:id/arrived
+  /// A booked guest has arrived.
   Future<GuestVisit> arrive(String id,
-      {required String escort, required bool photoConsent}) async {
-    await _latency();
-    final g = _get(id);
-    if (g.status != GuestStatus.expected) {
-      throw ApiException('This visit is not waiting to arrive.');
-    }
-    return _db[id] = g.copyWith(
-      status: GuestStatus.inHouse,
-      passNo: ++_pass,
-      checkIn: DateTime.now(),
-      escort: escort,
-      photoConsent: photoConsent,
-    );
-  }
+          {required String escort, required bool photoConsent}) =>
+      _update(id, {
+        'status': 'in_house',
+        'check_in': _iso(DateTime.now()),
+        'escort': escort.trim(),
+        'photo_consent': photoConsent,
+      }, 'Couldn’t check them in. Please try again.');
 
-  /// PATCH /guests/:id/check-out — records what was actually given.
+  /// Leaving: what was actually given. Money gets a receipt number.
   Future<GuestVisit> checkOut(
     String id, {
     List<String>? items,
@@ -128,533 +249,135 @@ class GuestsApi {
     int? servings,
     String notes = '',
   }) async {
-    await _latency();
-    final g = _get(id);
-    if (g.status != GuestStatus.inHouse) {
-      throw ApiException('${g.who} is not checked in.');
+    if (amount != null && amount < 0) {
+      throw ApiException('Amount can’t be negative.');
     }
-    final paid = amount ?? g.amount;
-    if (paid < 0) throw ApiException('Amount can’t be negative.');
-    return _db[id] = g.copyWith(
-      status: GuestStatus.done,
-      checkOut: DateTime.now(),
-      items: items,
-      amount: paid,
-      payMode: payMode,
-      servings: servings,
-      receiptNo: paid > 0 ? 'GBIT/26-27/${_receipt++}' : '',
-      notes: [g.notes, notes].where((n) => n.trim().isNotEmpty).join(' · '),
-    );
+    final current = await _one(id);
+    if (current.status != GuestStatus.inHouse) {
+      throw ApiException('${current.who} is not checked in.');
+    }
+    return _update(id, {
+      'status': 'done',
+      'check_out': _iso(DateTime.now()),
+      'items': ?items,
+      'amount': ?amount,
+      if (payMode != null) 'pay_mode': _snake(payMode.name),
+      'servings': ?servings,
+      'notes': [current.notes, notes]
+          .where((n) => n.trim().isNotEmpty)
+          .join(' · '),
+    }, 'Couldn’t check them out. Please try again.');
   }
 
-  /// DELETE /guests/:id (booking cancelled)
-  Future<GuestVisit> cancel(String id) async {
-    await _latency();
-    final g = _get(id);
-    return _db[id] = g.copyWith(status: GuestStatus.cancelled);
-  }
+  Future<GuestVisit> cancel(String id) => _update(
+      id, {'status': 'cancelled'}, 'Couldn’t cancel. Please try again.');
 
-  /// POST /donations — a gift that arrived without a visit.
+  Future<GuestVisit> markThanked(String id) =>
+      _update(id, {'thanked': true}, 'Couldn’t save. Please try again.');
+
+  /// A gift that arrived without a visit (UPI, bank, cheque, delivery).
   Future<GuestVisit> recordGift(GuestVisit g) async {
-    await _latency();
     final money = g.purpose == GuestPurpose.donateMoney ||
         g.purpose == GuestPurpose.sponsorMeal;
-    if (money && g.amount <= 0) throw ApiException('Enter the amount received.');
+    if (money && g.amount <= 0) {
+      throw ApiException('Enter the amount received.');
+    }
     if (g.purpose == GuestPurpose.donateItems && g.items.isEmpty) {
       throw ApiException('Add what was received.');
     }
-    if (g.phone.isNotEmpty && g.phone.length != 10) {
-      throw ApiException('Phone should be 10 digits.');
-    }
+    _checkPhone(g.phone);
     final at = g.checkIn ?? DateTime.now();
-    final saved = GuestVisit(
-      id: _id(),
-      name: g.name.trim().isEmpty && g.organisation.trim().isEmpty
-          ? 'Anonymous well-wisher'
-          : g.name,
-      phone: g.phone,
-      organisation: g.organisation,
-      purpose: g.purpose,
-      status: GuestStatus.done,
-      checkIn: at,
-      checkOut: at,
-      occasion: g.occasion,
-      meal: g.meal,
-      servings: g.servings,
-      items: g.items,
-      amount: g.amount,
-      payMode: g.amount > 0 ? g.payMode : null,
-      receiptNo: g.amount > 0 ? 'GBIT/26-27/${_receipt++}' : '',
-      notes: g.notes,
-      donorId: g.donorId,
-      inPerson: false,
-      reference: g.reference,
-    );
-    return _db[saved.id] = saved;
+    final anonymous = g.name.trim().isEmpty && g.organisation.trim().isEmpty;
+    return _insert({
+      ..._details(g),
+      if (anonymous) 'name': 'Anonymous well-wisher',
+      if (g.amount <= 0) 'pay_mode': null,
+      'status': 'done',
+      'in_person': false,
+      'check_in': _iso(at),
+      'check_out': _iso(at),
+      'reference': g.reference.trim(),
+    }, 'Couldn’t record the donation. Please try again.');
   }
 
-  Future<GuestVisit> markThanked(String id) async {
-    final g = _get(id);
-    return _db[id] = g.copyWith(thanked: true);
+  Future<GuestVisit> linkDonor(String visitId, String donorId) =>
+      _update(visitId, {'donor_id': int.parse(donorId)},
+          'Couldn’t link the profile. Please try again.');
+
+  Future<GuestVisit> _one(String id) async {
+    try {
+      return _visit(await _db
+          .from('guest_visits')
+          .select()
+          .eq('id', int.parse(id))
+          .single());
+    } catch (e) {
+      _fail(e, 'Visit not found.');
+    }
   }
 
   // ---------------------------------------------------------------- Donors
 
-  /// GET /donors
+  /// Empty for roles that can't see donor profiles (nurses).
   Future<List<Donor>> listDonors() async {
-    await _latency();
-    return _donors.values.toList();
+    try {
+      final rows = await _db.from('donors').select().order('name');
+      return [for (final r in rows) _donor(r)];
+    } catch (e) {
+      _fail(e, 'Couldn’t load the donor profiles.');
+    }
   }
 
-  /// POST /donors or PUT /donors/:id — phone must be unique.
+  /// New profile, or changes to one. One profile per phone number.
   Future<Donor> saveDonor(Donor d) async {
-    await _latency();
     if (d.name.trim().length < 2 && d.organisation.trim().length < 2) {
       throw ApiException('Enter a name.');
     }
-    if (d.phone.isNotEmpty && d.phone.length != 10) {
-      throw ApiException('Phone should be 10 digits.');
-    }
-    if (d.phone.isNotEmpty) {
-      final clash = _donors.values
-          .where((o) => o.phone == d.phone && o.id != d.id)
-          .firstOrNull;
-      if (clash != null) {
-        throw ApiException('${clash.who} already has a profile with this phone.');
+    _checkPhone(d.phone);
+    try {
+      if (d.phone.isNotEmpty) {
+        final clash = await _db
+            .from('donors')
+            .select('id, name, organisation')
+            .eq('phone', d.phone)
+            .maybeSingle();
+        if (clash != null && '${clash['id']}' != d.id) {
+          final who = (clash['organisation'] as String?)?.isNotEmpty == true
+              ? clash['organisation']
+              : clash['name'];
+          throw ApiException('$who already has a profile with this phone.');
+        }
       }
+      final row = d.id.isEmpty
+          ? await _db.from('donors').insert(_donorRow(d)).select().single()
+          : await _db
+              .from('donors')
+              .update(_donorRow(d))
+              .eq('id', int.parse(d.id))
+              .select()
+              .single();
+      return _donor(row);
+    } catch (e) {
+      _fail(e, 'Couldn’t save the profile. Please try again.');
     }
-    final saved = d.id.isEmpty
-        ? Donor(
-            id: 'D-${_donorSeq++}',
-            name: d.name,
-            kind: d.kind,
-            since: DateTime.now(),
-            phone: d.phone,
-            organisation: d.organisation,
-            place: d.place,
-            email: d.email,
-            tags: d.tags,
-            remember: d.remember,
-            notes: d.notes,
-            okToContact: d.okToContact,
-            anonymous: d.anonymous,
-          )
-        : d;
-    return _donors[saved.id] = saved;
   }
 
-  /// PATCH /guests/:id { donorId }
-  Future<GuestVisit> linkDonor(String visitId, String donorId) async {
-    await _latency();
-    final g = _get(visitId);
-    return _db[visitId] = g.copyWith(donorId: donorId);
-  }
+  // ------------------------------------------------------------- Live
 
-  // ------------------------------------------------------------------ Seed
-
-  static List<Donor> _seedDonors(DateTime now) => [
-        Donor(
-          id: 'D-01',
-          name: 'Lakshmi Amma',
-          kind: DonorKind.person,
-          since: DateTime(2023, 3, 14),
-          phone: '9387654321',
-          place: 'Punalur',
-          tags: const ['Meal sponsor', 'Every year'],
-          remember: const [
-            RememberDate(label: 'Husband K. Raghavan’s memorial', month: 3, day: 14),
-          ],
-          notes: 'Prefers breakfast. Comes with her grandson. Likes to serve the elders herself.',
-        ),
-        Donor(
-          id: 'D-02',
-          name: 'Suresh Kumar',
-          kind: DonorKind.organisation,
-          since: DateTime(2021, 8, 2),
-          phone: '9447667788',
-          organisation: 'Rotary Club Pathanapuram',
-          place: 'Pathanapuram',
-          email: 'rotary.ptpm@example.org',
-          tags: const ['Meal sponsor', 'Organisation', 'Events'],
-          remember: const [
-            RememberDate(label: 'Club anniversary lunch', month: 11, day: 28),
-          ],
-          notes: 'Sponsors lunch on the club anniversary and Onam. Needs 80G receipt in the club’s name.',
-        ),
-        Donor(
-          id: 'D-03',
-          name: 'Thomas Mathew',
-          kind: DonorKind.person,
-          since: DateTime(2024, 1, 10),
-          phone: '9846098765',
-          place: 'Adoor',
-          tags: const ['Monthly', 'Groceries'],
-          notes: 'Brings rice and bedsheets almost every month.',
-        ),
-        Donor(
-          id: 'D-04',
-          name: 'Fathima Beevi',
-          kind: DonorKind.person,
-          since: DateTime(2025, 5, 20),
-          phone: '9656123456',
-          place: 'Kollam',
-          tags: const ['Cash'],
-          anonymous: true,
-          notes: 'Does not want her name on the donor board.',
-        ),
-        Donor(
-          id: 'D-05',
-          name: 'Ramesh & Sindhu',
-          kind: DonorKind.family,
-          since: DateTime(2022, 11, 26),
-          phone: '9995554443',
-          place: 'Thiruvananthapuram',
-          tags: const ['Meal sponsor', 'Every year'],
-          remember: const [
-            RememberDate(label: 'Wedding anniversary dinner', month: 11, day: 26),
-            RememberDate(label: 'Son Arjun’s birthday', month: 6, day: 9),
-          ],
-        ),
-        Donor(
-          id: 'D-06',
-          name: 'Prof. Deepa Nair',
-          kind: DonorKind.organisation,
-          since: DateTime(2024, 7, 1),
-          phone: '9447012345',
-          organisation: 'NSS Unit, SN College Kollam',
-          place: 'Kollam',
-          tags: const ['Volunteers', 'Organisation'],
-          notes: 'Comes with 15–20 students. Good with cleaning drives and music.',
-        ),
-      ];
-
-  /// Older visits so profiles show a real track record.
-  static List<GuestVisit> _pastRecord(DateTime now) {
-    DateTime d(int y, int m, int day, int h) => DateTime(y, m, day, h);
-    GuestVisit done(String id, String donorId, String name, GuestPurpose p,
-            DateTime at,
-            {String org = '',
-            String phone = '',
-            int group = 1,
-            MealSlot? meal,
-            String occasion = '',
-            List<String> items = const [],
-            int amount = 0,
-            PayMode? pay,
-            String receipt = '',
-            String activity = '',
-            bool thanked = true}) =>
-        GuestVisit(
-          id: id,
-          donorId: donorId,
-          passNo: 1,
-          name: name,
-          phone: phone,
-          organisation: org,
-          groupSize: group,
-          purpose: p,
-          status: GuestStatus.done,
-          checkIn: at,
-          checkOut: at.add(const Duration(minutes: 70)),
-          meal: meal,
-          servings: meal == null ? 0 : 1180,
-          occasion: occasion,
-          items: items,
-          amount: amount,
-          payMode: pay,
-          receiptNo: receipt,
-          activity: activity,
-          thanked: thanked,
-        );
-    GuestVisit sent(String id, String? donorId, String name, GuestPurpose p,
-            DateTime at,
-            {String org = '',
-            String phone = '',
-            String occasion = '',
-            List<String> items = const [],
-            int amount = 0,
-            PayMode? pay,
-            String ref = '',
-            String receipt = '',
-            bool thanked = true}) =>
-        GuestVisit(
-          id: id,
-          donorId: donorId,
-          name: name,
-          phone: phone,
-          organisation: org,
-          purpose: p,
-          status: GuestStatus.done,
-          checkIn: DateTime(at.year, at.month, at.day, 11),
-          checkOut: DateTime(at.year, at.month, at.day, 11),
-          occasion: occasion,
-          items: items,
-          amount: amount,
-          payMode: pay,
-          receiptNo: receipt,
-          thanked: thanked,
-          inPerson: false,
-          reference: ref,
-        );
-    const lp = '9387654321', rp = '9447667788', tp = '9846098765';
-    const fp = '9656123456', sp = '9995554443', np = '9447012345';
-    return [
-      // Lakshmi Amma — memorial breakfast every March, plus extras
-      done('H-01', 'D-01', 'Lakshmi Amma', GuestPurpose.sponsorMeal, d(2023, 3, 14, 7),
-          phone: lp, meal: MealSlot.breakfast, occasion: 'In memory of husband K. Raghavan',
-          amount: 9000, pay: PayMode.cash, receipt: 'GBIT/22-23/3120'),
-      done('H-02', 'D-01', 'Lakshmi Amma', GuestPurpose.sponsorMeal, d(2024, 3, 14, 7),
-          phone: lp, meal: MealSlot.breakfast, occasion: 'In memory of husband K. Raghavan',
-          amount: 10000, pay: PayMode.upi, receipt: 'GBIT/23-24/3502'),
-      done('H-03', 'D-01', 'Lakshmi Amma', GuestPurpose.donateItems, d(2024, 12, 20, 11),
-          phone: lp, items: const ['Blankets 40'], ),
-      done('H-04', 'D-01', 'Lakshmi Amma', GuestPurpose.sponsorMeal, d(2025, 3, 14, 7),
-          phone: lp, meal: MealSlot.breakfast, occasion: 'In memory of husband K. Raghavan',
-          amount: 11000, pay: PayMode.upi, receipt: 'GBIT/24-25/3790'),
-      // Rotary Club
-      done('H-05', 'D-02', 'Suresh Kumar', GuestPurpose.sponsorMeal, d(2024, 11, 28, 12),
-          org: 'Rotary Club Pathanapuram', phone: rp, group: 10, meal: MealSlot.lunch,
-          occasion: 'Club’s 23rd anniversary', amount: 15000, pay: PayMode.cheque,
-          receipt: 'GBIT/24-25/2210'),
-      done('H-06', 'D-02', 'Suresh Kumar', GuestPurpose.sponsorMeal, d(2025, 9, 5, 12),
-          org: 'Rotary Club Pathanapuram', phone: rp, group: 14, meal: MealSlot.lunch,
-          occasion: 'Onam sadya', amount: 22000, pay: PayMode.upi, receipt: 'GBIT/25-26/1180'),
-      done('H-07', 'D-02', 'Suresh Kumar', GuestPurpose.sponsorMeal, d(2025, 11, 28, 12),
-          org: 'Rotary Club Pathanapuram', phone: rp, group: 11, meal: MealSlot.lunch,
-          occasion: 'Club’s 24th anniversary', amount: 16500, pay: PayMode.cheque,
-          receipt: 'GBIT/25-26/1990'),
-      // Thomas Mathew — monthly groceries
-      for (var i = 1; i <= 5; i++)
-        done('H-1$i', 'D-03', 'Thomas Mathew', GuestPurpose.donateItems,
-            DateTime(now.year, now.month - i, 12, 11),
-            phone: tp, items: i.isEven
-                ? const ['Rice 50 kg', 'Dal 10 kg']
-                : const ['Rice 50 kg', 'Bedsheets 15'],
-            thanked: i != 1),
-      // Fathima Beevi — cash, anonymous
-      done('H-21', 'D-04', 'Fathima Beevi', GuestPurpose.donateMoney, d(2025, 5, 20, 11),
-          phone: fp, amount: 3000, pay: PayMode.cash, receipt: 'GBIT/25-26/0412'),
-      done('H-22', 'D-04', 'Fathima Beevi', GuestPurpose.donateMoney, d(2026, 4, 2, 10),
-          phone: fp, amount: 5001, pay: PayMode.cash, receipt: 'GBIT/26-27/0108'),
-      // Ramesh & Sindhu
-      done('H-31', 'D-05', 'Ramesh & Sindhu', GuestPurpose.sponsorMeal, d(2024, 11, 26, 19),
-          phone: sp, group: 3, meal: MealSlot.dinner, occasion: 'Wedding anniversary',
-          amount: 12000, pay: PayMode.upi, receipt: 'GBIT/24-25/2190'),
-      done('H-32', 'D-05', 'Ramesh & Sindhu', GuestPurpose.celebrate, d(2025, 6, 9, 16),
-          phone: sp, group: 4, occasion: 'Son Arjun’s birthday', items: const ['Cake', 'Sweets']),
-      done('H-33', 'D-05', 'Ramesh & Sindhu', GuestPurpose.sponsorMeal, d(2025, 11, 26, 19),
-          phone: sp, group: 3, meal: MealSlot.dinner, occasion: 'Wedding anniversary',
-          amount: 14000, pay: PayMode.upi, receipt: 'GBIT/25-26/1975'),
-      // NSS SN College
-      done('H-41', 'D-06', 'Prof. Deepa Nair', GuestPurpose.volunteer, d(2025, 8, 15, 9),
-          org: 'NSS Unit, SN College Kollam', phone: np, group: 20,
-          activity: 'Independence Day programme with elders'),
-      done('H-42', 'D-06', 'Prof. Deepa Nair', GuestPurpose.volunteer, d(2026, 1, 24, 9),
-          org: 'NSS Unit, SN College Kollam', phone: np, group: 16,
-          activity: 'Cleaning drive · garden'),
-      // Gifts that came without a visit
-      sent('R-01', 'D-04', 'Fathima Beevi', GuestPurpose.donateMoney,
-          now.subtract(const Duration(days: 21)),
-          phone: fp, amount: 2500, pay: PayMode.upi, ref: 'UTR 4521 8833 0912',
-          receipt: 'GBIT/26-27/2298'),
-      sent('R-02', 'D-01', 'Lakshmi Amma', GuestPurpose.donateMoney,
-          now.subtract(const Duration(days: 62)),
-          phone: lp, amount: 10000, pay: PayMode.bank, occasion: 'For medicines',
-          ref: 'NEFT · SBI Punalur', receipt: 'GBIT/26-27/1920'),
-      sent('R-03', 'D-02', 'Suresh Kumar', GuestPurpose.donateMoney,
-          now.subtract(const Duration(days: 120)),
-          org: 'Rotary Club Pathanapuram', phone: rp, amount: 25000,
-          pay: PayMode.bank, occasion: 'Two wheelchairs', ref: 'RTGS · Federal Bank',
-          receipt: 'GBIT/26-27/1544'),
-      sent('R-04', null, 'Anonymous well-wisher', GuestPurpose.donateMoney,
-          now.subtract(const Duration(days: 5)),
-          amount: 5000, pay: PayMode.cheque, ref: 'Cheque 004512 · came by post',
-          receipt: 'GBIT/26-27/2402', thanked: false),
-      sent('R-05', null, '', GuestPurpose.donateItems,
-          now.subtract(const Duration(days: 2)),
-          org: 'Pathanapuram Rice Mill', items: const ['Rice 100 kg'],
-          ref: 'Shop delivery', thanked: false),
-    ];
-  }
-
-  static List<GuestVisit> _seed(DateTime now) {
-    DateTime at(int dayOffset, int h, int m) =>
-        DateTime(now.year, now.month, now.day + dayOffset, h, m);
-    DateTime ago(int minutes) => now.subtract(Duration(minutes: minutes));
-    DateTime later(int minutes) {
-      // Round to the next quarter hour so bookings look natural.
-      final t = now.add(Duration(minutes: minutes));
-      return DateTime(t.year, t.month, t.day, t.hour, (t.minute ~/ 15) * 15);
+  /// Calls [onChange] when another phone checks someone in or out, records
+  /// a donation or edits a donor. Returns the channel to close on sign-out.
+  RealtimeChannel watch(void Function() onChange) {
+    final ch = _db.channel('gate');
+    for (final table in ['guest_visits', 'donors']) {
+      ch.onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: table,
+        callback: (_) => onChange(),
+      );
     }
-
-    return [
-      // In the house now
-      GuestVisit(
-        id: 'G-001',
-        donorId: 'D-06',
-        passNo: 3,
-        name: 'Prof. Deepa Nair',
-        phone: '9447012345',
-        organisation: 'NSS Unit, SN College Kollam',
-        groupSize: 18,
-        purpose: GuestPurpose.volunteer,
-        status: GuestStatus.inHouse,
-        checkIn: ago(75),
-        activity: 'Cleaning the elders’ block · songs after lunch',
-        escort: 'Warden Bindu',
-      ),
-      GuestVisit(
-        id: 'G-002',
-        donorId: 'D-03',
-        passNo: 4,
-        name: 'Thomas Mathew',
-        phone: '9846098765',
-        groupSize: 2,
-        purpose: GuestPurpose.donateItems,
-        status: GuestStatus.inHouse,
-        checkIn: ago(18),
-        items: const ['Rice 50 kg', 'Bedsheets 20'],
-        escort: 'Store keeper Raju',
-      ),
-      // Expected today
-      GuestVisit(
-        id: 'G-003',
-        name: 'Sr. Lissy',
-        phone: '9495011223',
-        organisation: 'St. Mary’s School, Punalur',
-        groupSize: 32,
-        purpose: GuestPurpose.groupVisit,
-        status: GuestStatus.expected,
-        expectedAt: later(45),
-        activity: 'Class 9 students · cultural programme',
-      ),
-      GuestVisit(
-        id: 'G-004',
-        name: 'Anitha Rajan',
-        phone: '9061234567',
-        groupSize: 5,
-        purpose: GuestPurpose.celebrate,
-        status: GuestStatus.expected,
-        expectedAt: later(150),
-        occasion: 'Daughter Meera’s 10th birthday',
-        items: const ['Cake', 'Sweets for children'],
-      ),
-      // Done today
-      GuestVisit(
-        id: 'G-005',
-        donorId: 'D-01',
-        passNo: 1,
-        name: 'Lakshmi Amma',
-        phone: '9387654321',
-        purpose: GuestPurpose.sponsorMeal,
-        status: GuestStatus.done,
-        checkIn: ago(390),
-        checkOut: ago(330),
-        meal: MealSlot.breakfast,
-        servings: 1229,
-        occasion: 'In memory of husband K. Raghavan',
-        amount: 12000,
-        payMode: PayMode.upi,
-        receiptNo: 'GBIT/26-27/2415',
-        thanked: true,
-      ),
-      GuestVisit(
-        id: 'G-006',
-        passNo: 2,
-        name: 'Haris',
-        phone: '9745001122',
-        organisation: 'Friends of Pathanapuram',
-        groupSize: 4,
-        purpose: GuestPurpose.donateItems,
-        status: GuestStatus.done,
-        checkIn: ago(240),
-        checkOut: ago(215),
-        items: const ['Vegetables 30 kg', 'Coconut oil 10 L'],
-      ),
-      // Upcoming
-      GuestVisit(
-        id: 'G-007',
-        donorId: 'D-02',
-        name: 'Suresh Kumar',
-        phone: '9447667788',
-        organisation: 'Rotary Club Pathanapuram',
-        groupSize: 12,
-        purpose: GuestPurpose.sponsorMeal,
-        status: GuestStatus.expected,
-        expectedAt: at(1, 12, 30),
-        meal: MealSlot.lunch,
-        servings: 1229,
-        occasion: 'Club’s 25th anniversary',
-        amount: 18000,
-        payMode: PayMode.upi,
-      ),
-      GuestVisit(
-        id: 'G-008',
-        name: 'Dr. Jacob Varghese',
-        phone: '9847112233',
-        organisation: 'Holy Cross Hospital',
-        groupSize: 6,
-        purpose: GuestPurpose.volunteer,
-        status: GuestStatus.expected,
-        expectedAt: at(2, 9, 30),
-        activity: 'Free eye camp for elders',
-      ),
-      GuestVisit(
-        id: 'G-009',
-        name: 'Mini George',
-        phone: '9020304050',
-        organisation: 'Kerala Gramin Bank staff',
-        groupSize: 9,
-        purpose: GuestPurpose.donateItems,
-        status: GuestStatus.expected,
-        expectedAt: at(4, 15, 0),
-        items: const ['Christmas gifts for children', 'Blankets 50'],
-      ),
-      // History
-      GuestVisit(
-        id: 'G-010',
-        donorId: 'D-05',
-        passNo: 5,
-        name: 'Ramesh & Sindhu',
-        phone: '9995554443',
-        groupSize: 3,
-        purpose: GuestPurpose.sponsorMeal,
-        status: GuestStatus.done,
-        checkIn: at(-1, 19, 0),
-        checkOut: at(-1, 20, 10),
-        meal: MealSlot.dinner,
-        servings: 1229,
-        occasion: 'Wedding anniversary',
-        amount: 15000,
-        payMode: PayMode.cheque,
-        receiptNo: 'GBIT/26-27/2412',
-        thanked: true,
-      ),
-      GuestVisit(
-        id: 'G-011',
-        donorId: 'D-04',
-        passNo: 2,
-        name: 'Fathima Beevi',
-        phone: '9656123456',
-        purpose: GuestPurpose.donateMoney,
-        status: GuestStatus.done,
-        checkIn: at(-2, 11, 15),
-        checkOut: at(-2, 11, 40),
-        amount: 5001,
-        payMode: PayMode.cash,
-        receiptNo: 'GBIT/26-27/2409',
-      ),
-      GuestVisit(
-        id: 'G-012',
-        passNo: 1,
-        name: 'Arun',
-        phone: '9400111222',
-        purpose: GuestPurpose.enquiry,
-        status: GuestStatus.done,
-        checkIn: at(-3, 10, 30),
-        checkOut: at(-3, 11, 5),
-        notes: 'Asked about admitting his uncle (dementia)',
-      ),
-    ];
+    return ch..subscribe();
   }
+
+  Future<void> unwatch(RealtimeChannel ch) => _db.removeChannel(ch);
 }

@@ -15,13 +15,14 @@ import '../../state/app_scope.dart';
 import '../donors/donor_link.dart';
 import '../residents/sheets/visitor_sheets.dart';
 
-const _escorts = [
-  'Duty in-charge',
-  'Warden Bindu',
-  'Sr. Grace',
-  'Store keeper Raju',
-  'Volunteer coordinator',
-];
+/// Who walks the guest round: the person at the gate first, then roles.
+List<String> _escorts(BuildContext context) => [
+      ?AppScope.read(context).auth.current?.name,
+      'Duty in-charge',
+      'Warden',
+      'Security guard',
+      'Volunteer coordinator',
+    ];
 
 void _toast(BuildContext context, String msg) {
   ScaffoldMessenger.of(context)
@@ -411,7 +412,7 @@ class _GuestFormState extends State<_GuestForm> {
             const FieldLabel('Escorted by', required: true),
             const SizedBox(height: AppSpacing.xs),
             ChoiceWrap<String>(
-              options: [for (final e in _escorts) ChoiceOption(e, e)],
+              options: [for (final e in _escorts(context)) ChoiceOption(e, e)],
               selected: {?_escort},
               onChanged: (s) => setState(() => _escort = s.first),
             ),
@@ -669,7 +670,7 @@ class _ArriveFormState extends State<_ArriveForm> {
         const FieldLabel('Escorted by', required: true),
         const SizedBox(height: AppSpacing.xs),
         ChoiceWrap<String>(
-          options: [for (final e in _escorts) ChoiceOption(e, e)],
+          options: [for (final e in _escorts(context)) ChoiceOption(e, e)],
           selected: {?_escort},
           onChanged: (s) => setState(() => _escort = s.first),
         ),

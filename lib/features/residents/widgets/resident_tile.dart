@@ -14,7 +14,11 @@ class ResidentTile extends StatelessWidget {
     required this.resident,
     this.topAlert,
     this.onTap,
+    this.showHealth = true,
   });
+
+  /// False for roles without health access (hides the allergy mark).
+  final bool showHealth;
 
   final Resident resident;
   final AiAlert? topAlert;
@@ -73,7 +77,7 @@ class ResidentTile extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis),
                       ),
-                      if (r.allergies.isNotEmpty) ...[
+                      if (showHealth && r.allergies.isNotEmpty) ...[
                         const SizedBox(width: 5),
                         const Icon(Icons.warning_amber_rounded,
                             size: 15, color: AppColors.attention),

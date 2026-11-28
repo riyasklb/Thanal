@@ -27,6 +27,7 @@ class FloatingNavBar extends StatelessWidget {
     required this.onSelected,
     this.onCenterTap,
     this.centerLabel = 'Quick actions',
+    this.centerIcon = Icons.volunteer_activism_outlined,
   });
 
   final List<NavDestination> destinations;
@@ -34,6 +35,7 @@ class FloatingNavBar extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final VoidCallback? onCenterTap;
   final String centerLabel;
+  final IconData centerIcon;
 
   static const height = 64.0;
   static const _centerSize = 58.0;
@@ -97,7 +99,8 @@ class FloatingNavBar extends StatelessWidget {
             if (onCenterTap != null)
               Positioned(
                 top: 0,
-                child: _CenterButton(label: centerLabel, onTap: onCenterTap!),
+                child: _CenterButton(
+                    label: centerLabel, icon: centerIcon, onTap: onCenterTap!),
               ),
           ],
         ),
@@ -174,9 +177,11 @@ class _NavItem extends StatelessWidget {
 }
 
 class _CenterButton extends StatelessWidget {
-  const _CenterButton({required this.label, required this.onTap});
+  const _CenterButton(
+      {required this.label, required this.icon, required this.onTap});
 
   final String label;
+  final IconData icon;
   final VoidCallback onTap;
 
   @override
@@ -209,10 +214,9 @@ class _CenterButton extends StatelessWidget {
               HapticFeedback.mediumImpact();
               onTap();
             },
-            child: const SizedBox.square(
+            child: SizedBox.square(
               dimension: FloatingNavBar._centerSize - 8,
-              child: Icon(Icons.volunteer_activism_outlined,
-                  size: 26, color: AppColors.gold),
+              child: Icon(icon, size: 26, color: AppColors.gold),
             ),
           ),
         ),

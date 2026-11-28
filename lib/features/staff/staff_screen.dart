@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/form_fields.dart';
 import '../../core/widgets/pressable.dart';
 import '../../data/staff/staff.dart';
@@ -38,6 +39,8 @@ class _StaffScreenState extends State<StaffScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final store = AppScope.of(context).staff;
+    final canEdit = AppScope.of(context).auth.role.canEditStaff;
+    final empty = store.loaded && store.total == 0;
     final listing = _query.trim().isNotEmpty || _role != null;
     final results = listing ? store.search(_query, role: _role) : const [];
 
@@ -88,12 +91,15 @@ class _StaffScreenState extends State<StaffScreen> {
                         const SizedBox(height: 2),
                         Text(
                             store.loaded
-                                ? '${store.total} people · ${Department.values.length} departments'
-                                : 'Loading the team…',
+                                ? '${store.total} ${store.total == 1 ? 'person' : 'people'} · ${Department.values.length} departments'
+                                : store.error != null
+                                    ? 'Couldn’t load the team'
+                                    : 'Loading the team…',
                             style: text.bodySmall?.copyWith(fontSize: 13)),
                       ],
                     ),
                   ),
+                  if (canEdit)
                   IconButton(
                     tooltip: 'Add staff',
                     onPressed: () => showStaffForm(context),
@@ -108,6 +114,26 @@ class _StaffScreenState extends State<StaffScreen> {
                 ],
               ),
             ),
+            if (store.error != null && !store.loaded)
+              EmptyState(
+                icon: Icons.cloud_off_rounded,
+                title: 'Couldn’t load the team',
+                message: store.error!,
+                actionLabel: 'Try again',
+                onAction: store.load,
+              )
+            else if (empty)
+              EmptyState(
+                icon: Icons.diversity_3_outlined,
+                title: 'No one added yet',
+                message: canEdit
+                    ? 'Add each person with their department, job and phone. '
+                        'Got the list in Excel? It can be brought in all at once.'
+                    : 'Your manager will add the team here.',
+                actionLabel: canEdit ? 'Add the first person' : null,
+                onAction: canEdit ? () => showStaffForm(context) : null,
+              )
+            else ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
               child: AppTextField(
@@ -193,6 +219,7 @@ class _StaffScreenState extends State<StaffScreen> {
                 child: Center(
                     child: CircularProgressIndicator(color: AppColors.forest)),
               ),
+            ],
           ],
         ),
       ),

@@ -1,312 +1,253 @@
-import 'dart:math';
+import 'dart:io';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../api/residents_api.dart' show ApiException;
 import 'staff.dart';
 
-/// Dummy REST backend for staff (`/staff`): latency, validation and IDs.
-/// Swap for real HTTP calls later — the store only uses these methods.
+/// The staff list on Supabase (`public.staff`), with photos in the private
+/// `staff-photos` bucket. Everyone with a login can read; the Super Admin
+/// and managers add and edit; only the Super Admin removes. The database
+/// enforces this — the app just shows the friendly message.
 class StaffApi {
-  StaffApi() {
-    for (final s in _seed()) {
-      _db[s.id] = s;
+  StaffApi({SupabaseClient? client}) : _client = client;
+
+  SupabaseClient? _client;
+  SupabaseClient get _db => _client ??= Supabase.instance.client;
+
+  static const _bucket = 'staff-photos';
+
+  /// How long a photo link works before the list is loaded again.
+  static const _linkSeconds = 60 * 60 * 24 * 7;
+
+  /// staff id → photo path in the bucket.
+  final _paths = <String, String>{};
+
+  // ------------------------------------------------------------- Mapping
+
+  /// `elderCare` → `elder_care` (the database's department names).
+  static String deptKey(Department d) => d.name
+      .replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m[0]!.toLowerCase()}');
+
+  static Department deptFrom(Object? key) => Department.values
+      .firstWhere((d) => deptKey(d) == key, orElse: () => Department.office);
+
+  static String? _day(DateTime? d) => d == null
+      ? null
+      : '${d.year.toString().padLeft(4, '0')}-'
+          '${d.month.toString().padLeft(2, '0')}-'
+          '${d.day.toString().padLeft(2, '0')}';
+
+  Staff _staff(Map<String, dynamic> r, String? photoUrl) {
+    final id = '${r['id']}';
+    final path = r['photo_path'] as String?;
+    if (path == null) {
+      _paths.remove(id);
+    } else {
+      _paths[id] = path;
     }
+    return Staff(
+      id: id,
+      name: r['name'] as String,
+      role: r['job'] as String,
+      department: deptFrom(r['department']),
+      phone: r['phone'] as String,
+      responsibilities: [
+        for (final x in (r['responsibilities'] as List? ?? const [])) '$x'
+      ],
+      isHead: r['is_head'] as bool? ?? false,
+      workPlace: r['work_place'] as String? ?? '',
+      qualification: r['qualification'] as String? ?? '',
+      joined: r['joined_on'] == null
+          ? null
+          : DateTime.parse(r['joined_on'] as String),
+      emergencyName: r['emergency_name'] as String? ?? '',
+      emergencyPhone: r['emergency_phone'] as String? ?? '',
+      photoUrl: photoUrl,
+      notes: r['notes'] as String? ?? '',
+    );
   }
 
-  final _db = <String, Staff>{};
-  final _rand = Random(3);
-  int _seq = 400;
+  Map<String, dynamic> _row(Staff s) => {
+        'name': s.name.trim(),
+        'job': s.role.trim(),
+        'department': deptKey(s.department),
+        'phone': s.phone,
+        'responsibilities': s.responsibilities,
+        'is_head': s.isHead,
+        'work_place': s.workPlace.trim(),
+        'qualification': s.qualification.trim(),
+        'joined_on': _day(s.joined),
+        'emergency_name': s.emergencyName.trim(),
+        'emergency_phone': s.emergencyPhone.trim(),
+        'notes': s.notes.trim(),
+      };
 
-  Future<void> _latency() =>
-      Future.delayed(Duration(milliseconds: 250 + _rand.nextInt(300)));
+  // ------------------------------------------------------------- Errors
 
-  static String avatarFor(String name) =>
-      'https://api.dicebear.com/9.x/notionists/png'
-      '?seed=${Uri.encodeComponent('staff-$name')}&size=256'
-      '&backgroundColor=efe9dd';
+  static bool _offline(Object e) {
+    final s = e.toString();
+    return s.contains('SocketException') ||
+        s.contains('ClientException') ||
+        s.contains('Failed host lookup') ||
+        s.contains('TimeoutException');
+  }
 
-  /// GET /staff
-  Future<List<Staff>> list() async {
-    await _latency();
-    return _db.values.toList();
+  Never _fail(Object e, String fallback) {
+    if (e is ApiException) throw e;
+    if (_offline(e)) {
+      throw ApiException(
+          'Can’t reach the server. Check the internet and try again.');
+    }
+    if (e is PostgrestException) {
+      if (e.code == '23505') {
+        throw ApiException('Someone in the staff list already uses this phone number.');
+      }
+      if (e.code == '42501') {
+        throw ApiException('Only managers can change the staff list.');
+      }
+      if (e.code == '23514') {
+        throw ApiException('Please check the name, job and phone numbers.');
+      }
+    }
+    if (e is StorageException) {
+      throw ApiException('The details were saved, but the photo couldn’t be uploaded. Try adding it again.');
+    }
+    throw ApiException(fallback);
   }
 
   void _validate(Staff s) {
     if (s.name.trim().length < 3) throw ApiException('Enter their full name.');
-    if (s.role.trim().isEmpty) throw ApiException('Choose their job.');
-    if (s.phone.length != 10) throw ApiException('Phone should be 10 digits.');
-    final clash = _db.values
-        .where((o) => o.phone == s.phone && o.id != s.id)
-        .firstOrNull;
-    if (clash != null) {
-      throw ApiException('${clash.name} already uses this phone number.');
+    if (s.role.trim().length < 2) throw ApiException('Choose their job.');
+    if (!RegExp(r'^\d{10}$').hasMatch(s.phone)) {
+      throw ApiException('Phone should be 10 digits.');
+    }
+    if (s.emergencyPhone.isNotEmpty &&
+        !RegExp(r'^\d{10}$').hasMatch(s.emergencyPhone)) {
+      throw ApiException('Emergency phone should be 10 digits.');
     }
   }
 
-  Staff _withId(Staff s, String id) => Staff(
-        id: id,
-        name: s.name.trim(),
-        role: s.role.trim(),
-        department: s.department,
-        phone: s.phone,
-        responsibilities: s.responsibilities,
-        isHead: s.isHead,
-        workPlace: s.workPlace,
-        qualification: s.qualification,
-        joined: s.joined,
-        emergencyName: s.emergencyName,
-        emergencyPhone: s.emergencyPhone,
-        photoUrl: s.photoUrl ?? avatarFor(s.name),
-        notes: s.notes,
-      );
+  // ------------------------------------------------------------- Photos
 
-  /// POST /staff
-  Future<Staff> add(Staff s) async {
-    await _latency();
-    _validate(s);
-    final id = 'ST-${_seq++}';
-    return _db[id] = _withId(s, id);
-  }
-
-  /// PUT /staff/:id
-  Future<Staff> update(Staff s) async {
-    await _latency();
-    if (!_db.containsKey(s.id)) throw ApiException('Staff member not found.');
-    _validate(s);
-    return _db[s.id] = _withId(s, s.id);
-  }
-
-  /// DELETE /staff/:id (left the house)
-  Future<void> remove(String id) async {
-    await _latency();
-    _db.remove(id);
-  }
-
-  // ------------------------------------------------------------------ Seed
-
-  static List<Staff> _seed() {
-    final r = Random(42);
-    final now = DateTime.now();
-    String phone() =>
-        '${[9, 9, 8, 7][r.nextInt(4)]}${List.generate(9, (_) => r.nextInt(10)).join()}';
-    T pick<T>(List<T> l) => l[r.nextInt(l.length)];
-
-    const women = [
-      'Anju', 'Asha', 'Beena', 'Deepa', 'Divya', 'Jincy', 'Jisha', 'Lekha',
-      'Manju', 'Neethu', 'Nisha', 'Reshma', 'Remya', 'Saritha', 'Sheeja',
-      'Simi', 'Soumya', 'Sreeja', 'Suja', 'Sunitha', 'Swapna', 'Usha',
-      'Vidya', 'Ambily', 'Athira', 'Aswathy', 'Shamna', 'Rasheeda', 'Ancy',
-      'Merin', 'Tintu', 'Jismy', 'Lincy', 'Shiny', 'Gopika', 'Revathy',
-      'Salini', 'Bincy', 'Sajitha', 'Princy', 'Smitha', 'Lathika', 'Omana',
-      'Rejani', 'Sobha', 'Mercy', 'Jaya',
-    ];
-    const men = [
-      'Ajith', 'Anil', 'Arjun', 'Biju', 'Binu', 'Dileep', 'Gireesh', 'Hari',
-      'Jayan', 'Jijo', 'Jithin', 'Manoj', 'Midhun', 'Nikhil', 'Praveen',
-      'Rahul', 'Rajeev', 'Renjith', 'Sabu', 'Saji', 'Santhosh', 'Shaji',
-      'Sreejith', 'Sunil', 'Vinod', 'Vishnu', 'Shafeek', 'Anas', 'Nizar',
-      'Tony', 'Jobin', 'Lijo', 'Sibin', 'Akhil', 'Bibin', 'Deepu',
-    ];
-    const surnames = [
-      'Nair', 'Pillai', 'Kurup', 'Thomas', 'Varghese', 'Joseph', 'George',
-      'Kumar', 'Das', 'Babu', 'Rajan', 'Chacko', 'Yohannan', 'Abraham',
-      'Rahim', 'Basheer', 'Salim', 'Sasidharan', 'Raghavan', 'Philip',
-    ];
-    final used = <String>{};
-    String nameFor(String role) {
-      final female = switch (role) {
-        'House mother' || 'Helper' || 'Laundry staff' => true,
-        'Security guard' || 'Driver' || 'Electrician' || 'Plumber' ||
-        'Technician' =>
-          false,
-        'Nurse' || 'Caregiver' => r.nextInt(10) < 8,
-        _ => r.nextBool(),
+  Future<Map<String, String>> _links(Iterable<String> paths) async {
+    final list = paths.toList();
+    if (list.isEmpty) return const {};
+    try {
+      final res =
+          await _db.storage.from(_bucket).createSignedUrlsResult(list, _linkSeconds);
+      return {
+        for (final r in res.whereType<SignedUrlSuccess>()) r.path: r.signedUrl
       };
-      while (true) {
-        final n = '${pick(female ? women : men)} ${pick(surnames)}';
-        if (used.add(n)) return n;
-      }
+    } catch (_) {
+      return const {}; // No photos is better than no list.
     }
+  }
 
-    String qualificationFor(String role) => switch (role) {
-          'Doctor' => 'MBBS',
-          'Nurse' => pick(['GNM', 'B.Sc Nursing']),
-          'Pharmacist' => 'D.Pharm',
-          'Physiotherapist' => 'BPT',
-          'Lab technician' => 'DMLT',
-          'Caregiver' => pick(['Geriatric care certificate', 'Trained here']),
-          'Social worker' => 'MSW',
-          'Counsellor' => pick(['M.Sc Psychology', 'MSW']),
-          'Psychologist' => 'M.Phil Clinical Psychology',
-          'Special teacher' => 'B.Ed Special Education',
-          'Therapist' => pick(['BASLP', 'BOT']),
-          'Tutor' => 'B.Ed',
-          'Accountant' => 'B.Com',
-          'Driver' => 'Heavy licence',
-          'Electrician' => 'ITI Electrician',
-          'Plumber' => 'ITI Plumber',
-          _ => '',
-        };
-
-    List<String> placesFor(String role, Department d) => switch (role) {
-          'Nurse' || 'Caregiver' => d == Department.medical
-              ? ['Clinic', 'Palliative ward']
-              : ['Ward A', 'Ward B · Bedridden', 'Ward C', 'Ward D'],
-          'Doctor' => ['Clinic'],
-          'Pharmacist' => ['Pharmacy'],
-          'House mother' || 'Warden' || 'Tutor' =>
-            d == Department.deAddiction
-                ? ['IRCA ward']
-                : ['Snehaveedu · Girls', 'Balabhavan · Boys'],
-          'Security guard' => ['Main gate', 'Night watch'],
-          'Driver' => ['Ambulance', 'Van'],
-          'Cook' || 'Kitchen helper' => ['Main kitchen'],
-          'Store keeper' => ['Store'],
-          'Laundry staff' => ['Laundry'],
-          'Housekeeping staff' => ['Blocks A–C', 'Blocks D–F'],
-          'Special teacher' || 'Helper' || 'Therapist' ||
-          'Vocational trainer' =>
-            ['Special school'],
-          _ => [''],
-        };
-
-    // How many of each job, department by department — 172 in all.
-    const teams = <Department, List<(String, int)>>{
-      Department.medical: [
-        ('Doctor', 3), ('Nurse', 14), ('Pharmacist', 2),
-        ('Physiotherapist', 2), ('Lab technician', 1),
-      ],
-      Department.elderCare: [('Nurse', 6), ('Caregiver', 32)],
-      Department.psychosocial: [('Social worker', 4), ('Counsellor', 4)],
-      Department.deAddiction: [
-        ('Psychologist', 1), ('Counsellor', 4), ('Warden', 4),
-      ],
-      Department.childrensHome: [
-        ('Warden', 4), ('House mother', 10), ('Tutor', 2),
-      ],
-      Department.specialSchool: [
-        ('Special teacher', 9), ('Therapist', 2), ('Vocational trainer', 3),
-        ('Helper', 4),
-      ],
-      Department.kitchen: [
-        ('Cook', 9), ('Kitchen helper', 10), ('Store keeper', 1),
-      ],
-      Department.housekeeping: [
-        ('Housekeeping staff', 12), ('Laundry staff', 6),
-      ],
-      Department.security: [('Security guard', 7), ('Driver', 3)],
-      Department.office: [
-        ('Administrator', 1), ('Accountant', 2), ('Office staff', 4),
-        ('PR officer', 1),
-      ],
-      Department.maintenance: [
-        ('Electrician', 2), ('Plumber', 1), ('Technician', 2),
-      ],
+  /// A photo picked on this phone (a file path) is uploaded; a link to an
+  /// existing photo is kept.
+  Future<String?> _uploadIfNew(String id, String? photo) async {
+    if (photo == null || !photo.startsWith('/')) return null;
+    final ext = photo.split('.').last.toLowerCase();
+    final type = switch (ext) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'heic' => 'image/heic',
+      _ => 'image/jpeg',
     };
+    final path = '$id/${DateTime.now().millisecondsSinceEpoch}.'
+        '${type == 'image/jpeg' ? 'jpg' : ext}';
+    await _db.storage.from(_bucket).upload(path, File(photo),
+        fileOptions: FileOptions(contentType: type, upsert: true));
+    return path;
+  }
 
-    // People everyone in the house knows: (department, role) → (name,
-    // their own responsibilities, head of department?).
-    const known = <(Department, String), (String, List<String>, bool)>{
-      (Department.medical, 'Doctor'): ('Dr. Anitha Varghese', [
-        'Leads the medical team',
-        'Morning round at 9',
-        'Signs every medicine change',
-        'Decides hospital referrals',
-      ], true),
-      (Department.medical, 'Nurse'): ('Sr. Grace Mathew', [
-        'Nursing in-charge for all wards',
-        'Nurses’ duty list',
-        'Medicine round checks',
-      ], false),
-      (Department.elderCare, 'Nurse'): ('Mini Joseph', [
-        'Leads elder care',
-        'Plans bedside care and turning charts',
-        'Talks with families about elders',
-      ], true),
-      (Department.psychosocial, 'Social worker'): ('Arun Prakash', [
-        'Leads the social work team',
-        'Family tracing',
-        'Police, CWC and court follow-ups',
-      ], true),
-      (Department.deAddiction, 'Psychologist'): ('Rajesh Pillai', [
-        'Runs the 30-day IRCA programme',
-        'Assessments and therapy',
-        'Family meetings',
-      ], true),
-      (Department.childrensHome, 'Warden'): ('Sheeba Rani', [
-        'In charge of the Children’s Home',
-        'Child protection officer',
-        'CWC reports',
-      ], true),
-      (Department.specialSchool, 'Special teacher'): ('Jessy Antony', [
-        'Principal of the special school',
-        'Education plans for each child',
-        'Parent meetings',
-      ], true),
-      (Department.kitchen, 'Cook'): ('Sudhakaran Nair', [
-        'Kitchen in-charge',
-        'Plans the weekly menu with the doctor',
-        'Soft and diabetic diets',
-      ], true),
-      (Department.kitchen, 'Store keeper'): ('Raju K.', [
-        'Receives donated items',
-        'Keeps the stock register',
-        'Gives out daily kitchen stock',
-      ], false),
-      (Department.housekeeping, 'Housekeeping staff'): ('Leela Bhaskaran', [
-        'Housekeeping in-charge',
-        'Linen change every Monday and Thursday',
-      ], true),
-      (Department.security, 'Security guard'): ('Babu Kuttan', [
-        'Security in-charge',
-        'Gate register and visitor passes',
-        'Guards’ duty list',
-      ], true),
-      (Department.office, 'Administrator'): ('Anoop Chandran', [
-        'Runs the office',
-        'Approves purchases',
-        'Staff matters',
-      ], true),
-      (Department.maintenance, 'Electrician'): ('Shibu George', [
-        'Maintenance in-charge',
-        'Generator, solar and biogas plant',
-      ], true),
-    };
-
-    final out = <Staff>[];
-    var seq = 101;
-    var binduDone = false;
-    for (final d in Department.values) {
-      for (final (role, count) in teams[d]!) {
-        for (var k = 0; k < count; k++) {
-          final fixed = k == 0 ? known[(d, role)] : null;
-          var name = fixed?.$1 ?? nameFor(role);
-          if (!binduDone &&
-              d == Department.childrensHome &&
-              role == 'Warden' &&
-              k == 1) {
-            name = 'Bindu Ramesh';
-            binduDone = true;
-          }
-          used.add(name);
-          out.add(Staff(
-            id: 'ST-${seq++}',
-            name: name,
-            role: role,
-            department: d,
-            phone: phone(),
-            responsibilities:
-                fixed?.$2 ?? defaultResponsibilities[role] ?? const [],
-            isHead: fixed?.$3 ?? false,
-            workPlace: pick(placesFor(role, d)),
-            qualification: qualificationFor(role),
-            joined: now.subtract(Duration(days: 60 + r.nextInt(5000))),
-            emergencyName: '${pick(r.nextBool() ? women : men)} (family)',
-            emergencyPhone: phone(),
-            photoUrl: avatarFor(name),
-          ));
-        }
-      }
+  Future<Staff> _attachPhoto(String id, Staff s, Map<String, dynamic> row) async {
+    final old = _paths[id];
+    final path = await _uploadIfNew(id, s.photoUrl);
+    if (path == null) {
+      final links = await _links([?row['photo_path'] as String?]);
+      return _staff(row, links[row['photo_path']]);
     }
-    return out;
+    final updated = await _db
+        .from('staff')
+        .update({'photo_path': path})
+        .eq('id', int.parse(id))
+        .select()
+        .single();
+    if (old != null && old != path) {
+      _db.storage.from(_bucket).remove([old]).then((_) {}).catchError((_) {});
+    }
+    final links = await _links([path]);
+    return _staff(updated, links[path]);
+  }
+
+  // --------------------------------------------------------------- CRUD
+
+  Future<List<Staff>> list() async {
+    try {
+      final rows = await _db.from('staff').select().order('name');
+      final links = await _links(
+          rows.map((r) => r['photo_path']).whereType<String>());
+      return [for (final r in rows) _staff(r, links[r['photo_path']])];
+    } catch (e) {
+      _fail(e, 'Couldn’t load the staff list.');
+    }
+  }
+
+  Future<Staff> add(Staff s) async {
+    _validate(s);
+    Map<String, dynamic> row;
+    try {
+      row = await _db.from('staff').insert(_row(s)).select().single();
+    } catch (e) {
+      _fail(e, 'Couldn’t add this person. Please try again.');
+    }
+    try {
+      return await _attachPhoto('${row['id']}', s, row);
+    } catch (e) {
+      _fail(e, 'Saved, but the photo couldn’t be uploaded.');
+    }
+  }
+
+  Future<Staff> update(Staff s) async {
+    _validate(s);
+    Map<String, dynamic> row;
+    try {
+      row = await _db
+          .from('staff')
+          .update(_row(s))
+          .eq('id', int.parse(s.id))
+          .select()
+          .single();
+    } catch (e) {
+      _fail(e, 'Couldn’t save the changes. Please try again.');
+    }
+    try {
+      return await _attachPhoto(s.id, s, row);
+    } catch (e) {
+      _fail(e, 'Saved, but the photo couldn’t be uploaded.');
+    }
+  }
+
+  /// Takes someone off the list (they left the house).
+  Future<void> remove(String id) async {
+    final path = _paths[id];
+    try {
+      final gone = await _db
+          .from('staff')
+          .delete()
+          .eq('id', int.parse(id))
+          .select('id');
+      if (gone.isEmpty) {
+        throw ApiException('Only the Super Admin can remove people.');
+      }
+    } catch (e) {
+      _fail(e, 'Couldn’t remove this person. Please try again.');
+    }
+    _paths.remove(id);
+    if (path != null) {
+      _db.storage.from(_bucket).remove([path]).then((_) {}).catchError((_) {});
+    }
   }
 }

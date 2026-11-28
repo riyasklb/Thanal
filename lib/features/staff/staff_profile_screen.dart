@@ -5,6 +5,8 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/formatters.dart';
 import '../../state/app_scope.dart';
+import '../admin/account_parts.dart';
+import '../admin/logins_screen.dart';
 import '../residents/widgets/profile_parts.dart';
 import 'department_screen.dart';
 import 'staff_form.dart';
@@ -48,8 +50,11 @@ class StaffProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final s = AppScope.of(context).staff.byId(staffId);
+    final app = AppScope.of(context);
+    final s = app.staff.byId(staffId);
     if (s == null) return const Scaffold(backgroundColor: AppColors.ivory);
+    final role = app.auth.role;
+    final login = app.auth.accountForPhone(s.phone);
 
     return Scaffold(
       backgroundColor: AppColors.ivory,
@@ -74,6 +79,7 @@ class StaffProfileScreen extends StatelessWidget {
                             color: AppColors.ivory, size: 20),
                       ),
                       const Spacer(),
+                      if (role.canEditStaff)
                       IconButton(
                         tooltip: 'Edit',
                         onPressed: () => showStaffForm(context, existing: s),
@@ -245,6 +251,30 @@ class StaffProfileScreen extends StatelessWidget {
                     ]),
                   ),
 
+                if (role.managesLogins)
+                  ProfileSection(
+                    title: 'App login',
+                    child: InfoCard(children: [
+                      InkWell(
+                        key: const ValueKey('staff-login'),
+                        onTap: login == null
+                            ? () => showNewLoginSheet(context, staff: s)
+                            : login.id == app.auth.current?.id ||
+                                    !role.canManage(login.role)
+                                ? null
+                                : () => showLoginSheet(context, login.id),
+                        child: FactRow(
+                          icon: login?.role.icon ?? Icons.key_off_outlined,
+                          label: login?.role.label ?? 'No login',
+                          value: login == null
+                              ? 'Give ${s.name.split(' ').first} a login ›'
+                              : accountStatus(login).$1,
+                          last: true,
+                        ),
+                      ),
+                    ]),
+                  ),
+                if (role.canRemoveStaff)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                       AppSpacing.gutter, 28, AppSpacing.gutter, 0),

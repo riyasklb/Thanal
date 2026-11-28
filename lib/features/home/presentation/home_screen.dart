@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/throttled_network_image.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
@@ -139,10 +141,19 @@ class _HomeContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final repo = AppScope.of(context).repository;
+    final app = AppScope.of(context);
+    final repo = app.repository;
+    final me = app.auth.current;
+    final firstName = me?.firstName ?? 'there';
+    final ImageProvider? photo =
+        me?.photoUrl == null ? null : ThrottledNetworkImage(me!.photoUrl!);
     const house = CareRepository.house;
     final topInset = MediaQuery.paddingOf(context).top;
-    final attention = repo.attention();
+    // Health alerts are for nurses and managers, not the front desk.
+    final attention = repo
+        .attention()
+        .where((_) => app.auth.role.seesHealth)
+        .toList();
 
     var order = 0;
     Widget reveal(Widget child) => FadeSlideIn(
@@ -153,20 +164,23 @@ class _HomeContent extends StatelessWidget {
     final sections = <Widget>[
       reveal(HomeHero(
         header: HomeHeader(
-          userName: 'Admin',
+          userName: firstName,
           houseName: house.name,
           place: house.place,
           unreadCount: attention.length,
-          photo: const NetworkImage(CareRepository.userPhotoUrl),
-          photoAlignment: CareRepository.userPhotoAlignment,
+          photo: photo,
           onNotifications: () => _openAttention(context, attention),
           onProfile: widget.onOpenProfile,
         ),
-        userName: 'Admin',
+        userName: firstName,
         imageUrl: CareRepository.heroImageUrl,
         onPlay: () => _playOurHome(context),
       )),
-      reveal(HouseStatsCard(house: house, onTap: widget.onOpenResidents)),
+      reveal(HouseStatsCard(
+        house: house,
+        onTap: widget.onOpenResidents,
+        staffCount: app.staff.loaded ? app.staff.total : null,
+      )),
       const SizedBox(height: 32),
       reveal(SerifSectionHeader(
         title: 'Our Moments',

@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
 
 import '../data/guests/donor.dart';
 import '../data/guests/guest_visit.dart';
 import '../data/guests/guests_api.dart';
 
-/// Cache over [GuestsApi] — guests, donors, sponsors and groups visiting
-/// the house (not a particular resident).
+/// Cache over [GuestsApi] (Supabase) — guests, donors, sponsors and groups
+/// visiting the house (not a particular resident). Loaded after sign-in,
+/// kept up to date live across phones, cleared on sign-out.
 class GuestsStore extends ChangeNotifier {
   GuestsStore({GuestsApi? api}) : api = api ?? GuestsApi();
 
@@ -13,22 +17,66 @@ class GuestsStore extends ChangeNotifier {
   final _items = <String, GuestVisit>{};
   final _donors = <String, Donor>{};
   bool loading = false;
+  bool loaded = false;
+
+  /// Why the last load failed.
+  String? error;
+
+  RealtimeChannel? _live;
+  Timer? _debounce;
 
   List<GuestVisit> get all => _items.values.toList();
 
-  Future<void> load() async {
-    loading = true;
-    notifyListeners();
-    final list = await api.list();
-    final donors = await api.listDonors();
-    _items
-      ..clear()
-      ..addEntries(list.map((g) => MapEntry(g.id, g)));
-    _donors
-      ..clear()
-      ..addEntries(donors.map((d) => MapEntry(d.id, d)));
+  Future<void> load({bool quiet = false}) async {
+    if (!quiet) {
+      loading = true;
+      notifyListeners();
+    }
+    try {
+      final list = await api.list();
+      final donors = await api.listDonors();
+      _items
+        ..clear()
+        ..addEntries(list.map((g) => MapEntry(g.id, g)));
+      _donors
+        ..clear()
+        ..addEntries(donors.map((d) => MapEntry(d.id, d)));
+      loaded = true;
+      error = null;
+    } catch (e) {
+      error = '$e';
+    }
     loading = false;
     notifyListeners();
+  }
+
+  /// Signed in: load, and follow changes made on other phones.
+  Future<void> start() async {
+    await load();
+    _live ??= api.watch(() {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 600),
+          () => load(quiet: true));
+    });
+  }
+
+  /// Signed out: stop following and forget everything on this phone.
+  void stop() {
+    _debounce?.cancel();
+    final ch = _live;
+    _live = null;
+    if (ch != null) api.unwatch(ch).catchError((_) {});
+    _items.clear();
+    _donors.clear();
+    loaded = false;
+    error = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
   }
 
   static bool _sameDay(DateTime a, DateTime b) =>
@@ -60,18 +108,26 @@ class GuestsStore extends ChangeNotifier {
   /// People currently in the house as guests (groups counted in full).
   int get peopleInHouse => inHouse.fold(0, (n, g) => n + g.groupSize);
 
-  Future<GuestVisit> _put(Future<GuestVisit> call) async {
+
+  /// Set by AppState: records who did what in the activity log.
+  void Function(String action, String detail)? audit;
+
+  Future<GuestVisit> _put(Future<GuestVisit> call, [String? action]) async {
     final g = await call;
+    if (action != null) {
+      final who = g.name.trim().isEmpty ? 'Guest' : g.name.trim();
+      audit?.call(action, g.amount > 0 ? '$who · ₹${g.amount}' : who);
+    }
     _items[g.id] = g;
     notifyListeners();
     return g;
   }
 
-  Future<GuestVisit> book(GuestVisit g) => _put(api.book(g));
-  Future<GuestVisit> walkIn(GuestVisit g) => _put(api.walkIn(g));
+  Future<GuestVisit> book(GuestVisit g) => _put(api.book(g), 'Booked a visit');
+  Future<GuestVisit> walkIn(GuestVisit g) => _put(api.walkIn(g), 'Guest checked in');
   Future<GuestVisit> arrive(String id,
           {required String escort, required bool photoConsent}) =>
-      _put(api.arrive(id, escort: escort, photoConsent: photoConsent));
+      _put(api.arrive(id, escort: escort, photoConsent: photoConsent), 'Guest checked in');
   Future<GuestVisit> checkOut(String id,
           {List<String>? items,
           int? amount,
@@ -83,10 +139,10 @@ class GuestsStore extends ChangeNotifier {
           amount: amount,
           payMode: payMode,
           servings: servings,
-          notes: notes));
-  Future<GuestVisit> cancel(String id) => _put(api.cancel(id));
+          notes: notes), 'Guest checked out');
+  Future<GuestVisit> cancel(String id) => _put(api.cancel(id), 'Cancelled a visit');
   Future<GuestVisit> markThanked(String id) => _put(api.markThanked(id));
-  Future<GuestVisit> recordGift(GuestVisit g) => _put(api.recordGift(g));
+  Future<GuestVisit> recordGift(GuestVisit g) => _put(api.recordGift(g), 'Recorded donation');
 
   /// Everything received — at the gate or sent — newest first.
   List<GuestVisit> get gifts => all

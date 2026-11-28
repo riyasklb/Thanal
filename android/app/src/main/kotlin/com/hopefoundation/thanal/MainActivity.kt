@@ -1,5 +1,6 @@
 package com.hopefoundation.thanal
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FlutterFragmentActivity is required for fingerprint unlock (local_auth).
+class MainActivity : FlutterFragmentActivity()

@@ -42,6 +42,9 @@ class ResidentsScreen extends StatefulWidget {
 class _ResidentsScreenState extends State<ResidentsScreen> {
   final _search = TextEditingController();
   _Filter _filter = _Filter.all;
+
+  /// Front office sees who's here, not health alerts.
+  bool _health = true;
   CareType? _care;
 
   @override
@@ -54,6 +57,7 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final health = _health = AppScope.of(context).auth.role.seesHealth;
     final store = AppScope.of(context).store;
     final now = DateTime.now();
     final q = _search.text.trim().toLowerCase();
@@ -145,13 +149,15 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
                           AppScope.of(context).guests.inHouse.length,
                       onTap: () => VisitorsScreen.open(context),
                     ),
-                    const SizedBox(width: 8),
-                    _HeaderButton(
-                      icon: Icons.person_add_alt_outlined,
-                      label: 'New admission',
-                      filled: true,
-                      onTap: () => AdmissionScreen.open(context),
-                    ),
+                    if (AppScope.of(context).auth.role.canAdmit) ...[
+                      const SizedBox(width: 8),
+                      _HeaderButton(
+                        icon: Icons.person_add_alt_outlined,
+                        label: 'New admission',
+                        filled: true,
+                        onTap: () => AdmissionScreen.open(context),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -171,7 +177,8 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
                 ),
               )
             else ...[
-              // AI alerts
+              // AI alerts (health — not for the front desk)
+              if (health)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(
@@ -209,6 +216,7 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
                         AppSpacing.gutter, 10, AppSpacing.gutter, 4),
                     children: [
                       for (final f in _Filter.values)
+                        if (health || f != _Filter.attention)
                         _Chip(
                           label: f.label,
                           icon: f.icon,
@@ -280,7 +288,8 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
           separatorBuilder: (_, _) => const Divider(indent: 66),
           itemBuilder: (context, i) => ResidentTile(
             resident: list[i],
-            topAlert: topAlert(list[i]),
+            topAlert: _health ? topAlert(list[i]) : null,
+            showHealth: _health,
             onTap: () => _open(list[i]),
           ),
         ),

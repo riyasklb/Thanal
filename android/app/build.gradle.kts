@@ -43,3 +43,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // AppCompat launch theme, needed by fingerprint unlock (local_auth) on older Android.
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}

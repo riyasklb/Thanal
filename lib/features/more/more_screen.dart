@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -140,17 +141,7 @@ class MoreScreen extends StatelessWidget {
           ],
         );
 
-    final list = SafeArea(
-      bottom: false,
-      child: ListView(
-        physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.only(
-          top: AppSpacing.lg,
-          bottom: standalone
-              ? MediaQuery.paddingOf(context).bottom + AppSpacing.xl
-              : FloatingNavBar.occupiedHeight(context) + AppSpacing.md,
-        ),
-        children: [
+    final headerPart = <Widget>[
           Padding(
             padding: AppSpacing.pagePadding,
             child: Row(
@@ -172,7 +163,8 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          // Signed-in person
+    ];
+    final personPart = <Widget>[
           if (me != null)
             Padding(
               padding: AppSpacing.pagePadding,
@@ -217,6 +209,8 @@ class MoreScreen extends StatelessWidget {
                 AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, 0),
             child: _FingerprintRow(),
           ),
+    ];
+    final modulesPart = <Widget>[
           if (role.managesLogins)
             group('Admin', [
               _Module(
@@ -235,6 +229,8 @@ class MoreScreen extends StatelessWidget {
             if (modules.any((m) => m.allowedFor(role)))
               group(title,
                   [for (final m in modules) if (m.allowedFor(role)) m]),
+    ];
+    final youPart = <Widget>[
           group('You', const [
             _Module('Change my PIN', 'Pick a new 6-digit PIN',
                 Icons.password_rounded, AppColors.sage, AppColors.forest),
@@ -246,9 +242,56 @@ class MoreScreen extends StatelessWidget {
             child: Text('Thanal · Gandhibhavan International Trust',
                 textAlign: TextAlign.center, style: text.bodySmall),
           ),
-        ],
-      ),
-    );
+    ];
+
+    final bottomPad = standalone
+        ? MediaQuery.paddingOf(context).bottom + AppSpacing.xl
+        : FloatingNavBar.occupiedHeight(context) + AppSpacing.md;
+
+    // Tablet: you on the left, the app's sections on the right.
+    final wide = Breakpoints.useSidebar(context) &&
+        MediaQuery.sizeOf(context).width - 140 >= 860;
+    final Widget list;
+    if (wide) {
+      list = SafeArea(
+        bottom: false,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 400,
+              child: ListView(
+                physics: const BouncingScrollPhysics(),
+                padding: EdgeInsets.only(top: AppSpacing.lg, bottom: bottomPad),
+                children: [...headerPart, ...personPart, ...youPart],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                physics: const BouncingScrollPhysics(),
+                padding: EdgeInsets.only(
+                    top: AppSpacing.lg + 40, bottom: bottomPad, right: 8),
+                children: modulesPart,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      list = SafeArea(
+        bottom: false,
+        child: ListView(
+          physics: const BouncingScrollPhysics(),
+          padding: EdgeInsets.only(top: AppSpacing.lg, bottom: bottomPad),
+          children: [
+            ...headerPart,
+            ...personPart,
+            ...modulesPart,
+            ...youPart,
+          ],
+        ),
+      );
+    }
     return standalone
         ? Scaffold(backgroundColor: AppColors.ivory, body: list)
         : list;

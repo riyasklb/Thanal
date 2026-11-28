@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../core/layout/readable_width.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -18,7 +20,7 @@ class LoginsScreen extends StatefulWidget {
   const LoginsScreen({super.key});
 
   static Future<void> open(BuildContext context) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const LoginsScreen()));
+      .push(MaterialPageRoute<void>(builder: (_) => const ReadableWidth(child: LoginsScreen())));
 
   @override
   State<LoginsScreen> createState() => _LoginsScreenState();

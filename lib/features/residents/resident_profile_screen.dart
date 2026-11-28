@@ -23,10 +23,14 @@ class ResidentProfileScreen extends StatefulWidget {
     super.key,
     required this.residentId,
     this.initialTab = 0,
+    this.embedded = false,
   });
 
   final String residentId;
   final int initialTab;
+
+  /// Shown inside the tablet Residents panel: no back button, no hero.
+  final bool embedded;
 
   static Future<void> open(BuildContext context, String id, {int tab = 0}) =>
       Navigator.of(context).push(MaterialPageRoute<void>(
@@ -75,7 +79,9 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
       body: Column(
         children: [
           // Status-bar strip in the resident's tint; content scrolls below.
-          Container(height: top, color: r.careType.tint.withValues(alpha: 0.9)),
+          if (!widget.embedded)
+            Container(
+                height: top, color: r.careType.tint.withValues(alpha: 0.9)),
           Expanded(
             child: MediaQuery.removePadding(
               context: context,
@@ -141,11 +147,14 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
         children: [
           Row(
             children: [
-              _CircleIcon(
-                icon: Icons.arrow_back_ios_new_rounded,
-                label: 'Back',
-                onTap: () => Navigator.of(context).maybePop(),
-              ),
+              if (widget.embedded)
+                const SizedBox(width: 44, height: 44)
+              else
+                _CircleIcon(
+                  icon: Icons.arrow_back_ios_new_rounded,
+                  label: 'Back',
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
               const Spacer(),
               if (AppScope.of(context).auth.role.seesHealth)
               _CircleIcon(
@@ -156,7 +165,10 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
             ],
           ),
           ResidentAvatar(
-              resident: r, size: 96, ring: true, heroTag: 'avatar-${r.id}'),
+              resident: r,
+              size: 96,
+              ring: true,
+              heroTag: widget.embedded ? null : 'avatar-${r.id}'),
           const SizedBox(height: 12),
           Text(name,
               textAlign: TextAlign.center,

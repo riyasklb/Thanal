@@ -72,12 +72,15 @@ class StaffProfileScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      IconButton(
-                        tooltip: 'Back',
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                            color: AppColors.ivory, size: 20),
-                      ),
+                      if (ModalRoute.of(context)?.canPop ?? true)
+                        IconButton(
+                          tooltip: 'Back',
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                              color: AppColors.ivory, size: 20),
+                        )
+                      else
+                        const SizedBox(height: 48),
                       const Spacer(),
                       if (role.canEditStaff)
                       IconButton(

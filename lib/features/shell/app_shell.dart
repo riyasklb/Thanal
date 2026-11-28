@@ -48,6 +48,59 @@ class _AppShellState extends State<AppShell> {
   int _index = 0;
   final _visited = <int>{0};
 
+  /// Tablets: screens opened from a tab (a resident, Donations, a staff
+  /// profile…) stack inside the cream page so the menu always stays.
+  final _contentNav = GlobalKey<NavigatorState>();
+  final _hero = HeroController();
+  late final _stack = _StackObserver(_onStackChanged);
+
+  /// Screens open on top of the tabs (tablet only).
+  int _depth = 0;
+
+  /// Menu line opened as a screen (Donations / Visitors), while it is open.
+  String? _openLabel;
+
+  void _onStackChanged(int depth) {
+    if (!mounted) return;
+    setState(() {
+      _depth = depth;
+      if (depth == 0) _openLabel = null;
+    });
+  }
+
+  /// Where tablet screens are pushed (falls back to the app navigator).
+  BuildContext get _pushContext => _contentNav.currentContext ?? context;
+
+  @override
+  void dispose() {
+    _hero.dispose();
+    super.dispose();
+  }
+
+  /// Closes screens opened on top of the tabs, one by one, the same way
+  /// the back button would — so a half-filled admission still asks before
+  /// it is thrown away. False when a screen stayed open.
+  Future<bool> _closeOpenScreens() async {
+    final nav = _contentNav.currentState;
+    if (nav == null) return true;
+    while (nav.canPop()) {
+      final before = _topRoute(nav);
+      await nav.maybePop();
+      if (!mounted) return false;
+      if (nav.canPop() && identical(_topRoute(nav), before)) return false;
+    }
+    return true;
+  }
+
+  static Route<dynamic>? _topRoute(NavigatorState nav) {
+    Route<dynamic>? top;
+    nav.popUntil((r) {
+      top = r;
+      return true;
+    });
+    return top;
+  }
+
   static List<_Tab> _tabsFor(AppRole role) => switch (role) {
         AppRole.frontOffice => const [
             _Tab.home, _Tab.visitors, _Tab.residents, _Tab.profile,
@@ -92,14 +145,14 @@ class _AppShellState extends State<AppShell> {
         tab(_Tab.visitors)
       else if (role.seesVisitors)
         _SideEntry(_side(_destination(_Tab.visitors)),
-            open: (c) => VisitorsScreen.open(c)),
+            open: (c) => VisitorsScreen.open(c, fromMenu: true)),
       if (role.seesDonations)
         _SideEntry(
           const SideNavItem(
               label: 'Donations',
               icon: Icons.volunteer_activism_outlined,
               activeIcon: Icons.volunteer_activism_rounded),
-          open: (c) => DonorsScreen.open(c),
+          open: (c) => DonorsScreen.open(c, fromMenu: true),
         ),
       if (tabs.contains(_Tab.staff)) tab(_Tab.staff),
       tab(_Tab.profile),
@@ -119,7 +172,8 @@ class _AppShellState extends State<AppShell> {
   Widget _page(List<_Tab> tabs, int i) => switch (tabs[i]) {
         _Tab.home => HomeScreen(
             onOpenResidents: () => _selectTab(tabs, _Tab.residents),
-            onOpenResident: (id) => ResidentProfileScreen.open(context, id),
+            onOpenResident: (id) =>
+                ResidentProfileScreen.open(_pushContext, id),
             onOpenProfile: () => _selectTab(tabs, _Tab.profile),
           ),
         _Tab.residents => const ResidentsScreen(),
@@ -147,7 +201,7 @@ class _AppShellState extends State<AppShell> {
     if (Breakpoints.useSidebar(context)) {
       final menu = _menuFor(role, tabs);
       // Home's photo runs under the status bar: light icons there.
-      final onHome = tabs[_index] == _Tab.home;
+      final onHome = tabs[_index] == _Tab.home && _depth == 0;
       scaffold = AnnotatedRegion<SystemUiOverlayStyle>(
         value: onHome
             ? AppTheme.overlayStyle.copyWith(
@@ -163,13 +217,18 @@ class _AppShellState extends State<AppShell> {
           children: [
             SideNav(
               items: [for (final e in menu) e.item],
-              selectedIndex: menu.indexWhere((e) => e.tab == tabs[_index]),
-              onSelected: (i) {
+              selectedIndex: _openLabel != null
+                  ? menu.indexWhere((e) => e.item.label == _openLabel)
+                  : menu.indexWhere((e) => e.tab == tabs[_index]),
+              onSelected: (i) async {
                 final e = menu[i];
+                if (!await _closeOpenScreens() || !mounted) return;
                 if (e.tab != null) {
+                  setState(() => _openLabel = null);
                   _selectTab(tabs, e.tab!);
                 } else {
-                  e.open!(context);
+                  setState(() => _openLabel = e.item.label);
+                  e.open!(_pushContext);
                 }
               },
             ),
@@ -196,7 +255,18 @@ class _AppShellState extends State<AppShell> {
                     child: MediaQuery.removePadding(
                       context: context,
                       removeLeft: true,
-                      child: pages,
+                      child: HeroControllerScope(
+                        controller: _hero,
+                        child: Navigator(
+                          key: _contentNav,
+                          observers: [_stack],
+                          pages: [
+                            MaterialPage<void>(
+                                key: const ValueKey('tabs'), child: pages),
+                          ],
+                          onDidRemovePage: (_) {},
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -228,12 +298,64 @@ class _AppShellState extends State<AppShell> {
     }
 
     return PopScope(
-      canPop: _index == 0,
+      canPop: _index == 0 && _depth == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _select(0);
+        if (didPop) return;
+        if (_depth > 0) {
+          _contentNav.currentState?.maybePop();
+        } else {
+          _select(0);
+        }
       },
       child: scaffold,
     );
+  }
+}
+
+/// Counts the screens stacked above the tabs in the tablet page.
+class _StackObserver extends NavigatorObserver {
+  _StackObserver(this.onChanged);
+
+  final void Function(int depth) onChanged;
+  final _routes = <Route<dynamic>>[];
+
+  bool _scheduled = false;
+
+  void _report() {
+    if (_scheduled) return;
+    _scheduled = true;
+    // Wait for the navigator to settle (a pop followed by a push counts
+    // once), then rebuild the shell.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      final depth = _routes.whereType<PageRoute<dynamic>>().length - 1;
+      onChanged(depth < 0 ? 0 : depth);
+    });
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.add(route);
+    _report();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _report();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _report();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (oldRoute != null) _routes.remove(oldRoute);
+    if (newRoute != null) _routes.add(newRoute);
+    _report();
   }
 }
 

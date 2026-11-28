@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/floating_nav_bar.dart';
 import '../../core/theme/app_spacing.dart';
@@ -31,8 +32,11 @@ class VisitorsScreen extends StatefulWidget {
   /// for the nav bar.
   final bool asTab;
 
-  static Future<void> open(BuildContext context, {int tab = 0}) =>
+  /// [fromMenu]: opened from the tablet side menu (no back arrow).
+  static Future<void> open(BuildContext context,
+          {int tab = 0, bool fromMenu = false}) =>
       Navigator.of(context).push(MaterialPageRoute<void>(
+          settings: fromMenu ? menuRoute : null,
           builder: (_) => VisitorsScreen(initialTab: tab)));
 
   @override
@@ -69,6 +73,9 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
 
     final navSpace =
         widget.asTab ? FloatingNavBar.occupiedHeight(context) - 8 : 0.0;
+    // Wide tablet page: Now and Expected side by side.
+    final board = Breakpoints.useSidebar(context) &&
+        MediaQuery.sizeOf(context).width - 140 >= 860;
     return Scaffold(
       backgroundColor: AppColors.ivory,
       floatingActionButton: Padding(
@@ -154,6 +161,49 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
                 ],
               ),
             ),
+            if (board) ...[
+              // Tablet: today's gate as a board — who is in, who is coming.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: _Tabs(
+                  index: _tab == 2 ? 1 : 0,
+                  labels: const ['Today', 'History'],
+                  onChanged: (i) => setState(() => _tab = i == 1 ? 2 : 0),
+                ),
+              ),
+              if (_tab == 2)
+                ..._history(context, now)
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _BoardTitle(
+                              title: 'In the house now',
+                              count: liveGuests.length + liveFamily.length,
+                              icon: Icons.groups_2_outlined),
+                          ..._now(context, liveGuests, liveFamily),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _BoardTitle(
+                              title: 'Expected',
+                              count: guests.expected.length,
+                              icon: Icons.schedule_rounded),
+                          ..._expected(context, guests.expected, now),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+            ] else ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
               child: _Tabs(
@@ -171,6 +221,7 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
               1 => _expected(context, guests.expected, now),
               _ => _history(context, now),
             },
+            ],
           ],
         ),
       ),
@@ -333,6 +384,50 @@ class _Pad extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, bottom), child: child);
+}
+
+/// Column heading on the tablet gate board.
+class _BoardTitle extends StatelessWidget {
+  const _BoardTitle(
+      {required this.title, required this.count, required this.icon});
+
+  final String title;
+  final int count;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+                gradient: AppColors.greenGradient, shape: BoxShape.circle),
+            child: Icon(icon, size: 20, color: AppColors.sun),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(title, style: AppTypography.serif(22, height: 1.1)),
+          ),
+          if (count > 0)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.sand,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+              child: Text('$count',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.goldDeep)),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SectionLabel extends StatelessWidget {

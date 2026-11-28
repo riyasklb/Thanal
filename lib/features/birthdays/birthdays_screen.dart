@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/layout/readable_width.dart';
+
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/pressable.dart';
@@ -15,7 +17,7 @@ class BirthdaysScreen extends StatelessWidget {
   const BirthdaysScreen({super.key});
 
   static Future<void> open(BuildContext context) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const BirthdaysScreen()));
+      .push(MaterialPageRoute<void>(builder: (_) => const ReadableWidth(child: BirthdaysScreen())));
 
   @override
   Widget build(BuildContext context) {

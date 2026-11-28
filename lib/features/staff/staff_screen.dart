@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/layout/breakpoints.dart';
+import '../../core/layout/split_pane.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -12,6 +14,7 @@ import '../residents/widgets/profile_parts.dart';
 import 'department_screen.dart';
 import 'staff_form.dart';
 import 'staff_parts.dart';
+import 'staff_profile_screen.dart';
 
 /// Staff — how many people, in which department, doing which job, and a
 /// quick way to reach any of them. Used as the Staff tab, and pushed from
@@ -35,8 +38,66 @@ class _StaffScreenState extends State<StaffScreen> {
   String _query = '';
   String? _role;
 
+  // Tablet two-pane: a department or one person open on the right.
+  bool _split = false;
+  Department? _dept;
+  String? _staffId;
+
+  void _openDept(Department d) {
+    if (_split) {
+      setState(() {
+        _dept = d;
+        _staffId = null;
+      });
+    } else {
+      DepartmentScreen.open(context, d);
+    }
+  }
+
+  void _openStaff(String id) {
+    if (_split) {
+      setState(() {
+        _staffId = id;
+        _dept = null;
+      });
+    } else {
+      StaffProfileScreen.open(context, id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final store = AppScope.of(context).staff;
+    final width = MediaQuery.sizeOf(context).width;
+    _split = Breakpoints.useSidebar(context) && SplitPane.fits(width - 140);
+    if (!_split) return _listPane(context);
+
+    // Keep something open: the chosen person/department, else the first
+    // department that has people.
+    if (_staffId != null && store.byId(_staffId!) == null) _staffId = null;
+    if (_staffId == null && _dept == null) {
+      _dept = Department.values.firstWhere((d) => store.countIn(d) > 0,
+          orElse: () => Department.values.first);
+    }
+    final empty = store.loaded && store.total == 0;
+    return SplitPane(
+      list: _listPane(context),
+      nested: true,
+      detailKey: ValueKey(_staffId ?? _dept?.name ?? 'none'),
+      detail: !store.loaded || empty
+          ? const SplitPlaceholder(
+              icon: Icons.diversity_3_rounded,
+              title: 'Our team',
+              message:
+                  'Choose a department or a person on the left to see who does what and how to reach them.',
+            )
+          : _staffId != null
+              ? StaffProfileScreen(staffId: _staffId!)
+              : DepartmentScreen(department: _dept!),
+    );
+  }
+
+  Widget _listPane(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final store = AppScope.of(context).staff;
     final canEdit = AppScope.of(context).auth.role.canEditStaff;
@@ -199,7 +260,8 @@ class _StaffScreenState extends State<StaffScreen> {
                           StaffTile(
                               staff: s,
                               last: i == results.length - 1,
-                              showDepartment: true),
+                              showDepartment: true,
+                              onTap: () => _openStaff(s.id)),
                       ]),
               ),
             ] else if (store.loaded) ...[
@@ -211,7 +273,11 @@ class _StaffScreenState extends State<StaffScreen> {
               for (final d in Department.values)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                  child: _DeptCard(department: d),
+                  child: _DeptCard(
+                    department: d,
+                    selected: _split && _staffId == null && _dept == d,
+                    onTap: () => _openDept(d),
+                  ),
                 ),
             ] else
               const Padding(
@@ -228,8 +294,11 @@ class _StaffScreenState extends State<StaffScreen> {
 }
 
 class _DeptCard extends StatelessWidget {
-  const _DeptCard({required this.department});
+  const _DeptCard(
+      {required this.department, required this.onTap, this.selected = false});
   final Department department;
+  final VoidCallback onTap;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -239,17 +308,20 @@ class _DeptCard extends StatelessWidget {
     final count = store.countIn(d);
     final head = store.headOf(d);
     return Material(
-      color: AppColors.card,
+      color: selected ? AppColors.sand : AppColors.card,
       borderRadius: BorderRadius.circular(AppRadius.lg),
       child: InkWell(
         key: ValueKey('dept-${d.name}'),
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        onTap: () => DepartmentScreen.open(context, d),
+        onTap: onTap,
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.lg),
-            border: Border.all(color: AppColors.hairline),
+            border: Border.all(
+                color: selected
+                    ? AppColors.gold.withValues(alpha: 0.55)
+                    : AppColors.hairline),
           ),
           child: Row(
             children: [

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/layout/breakpoints.dart';
+import '../../core/layout/split_pane.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -8,6 +10,7 @@ import '../../core/widgets/form_fields.dart';
 import '../../core/widgets/pressable.dart';
 import '../../data/guests/donor.dart';
 import '../../state/app_scope.dart';
+import '../../state/guests_store.dart';
 import '../residents/widgets/profile_parts.dart';
 import '../shared/page_header.dart';
 import '../../data/guests/guest_visit.dart';
@@ -22,16 +25,35 @@ enum _Filter { all, meals, regular, organisations, comingUp, missed }
 class DonorsScreen extends StatefulWidget {
   const DonorsScreen({super.key});
 
-  static Future<void> open(BuildContext context) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const DonorsScreen()));
+  /// [fromMenu]: opened from the tablet side menu (no back arrow).
+  static Future<void> open(BuildContext context, {bool fromMenu = false}) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+          settings: fromMenu ? menuRoute : null,
+          builder: (_) => const DonorsScreen()));
 
   @override
   State<DonorsScreen> createState() => _DonorsScreenState();
 }
 
+/// Opens a donor: in the right panel on tablets, as a page on phones.
+void _openDonor(BuildContext context, String id) {
+  final screen = context.findAncestorStateOfType<_DonorsScreenState>();
+  if (screen != null && screen._split) {
+    screen._select(id);
+  } else {
+    DonorProfileScreen.open(context, id);
+  }
+}
+
 class _DonorsScreenState extends State<DonorsScreen> {
   String _query = '';
   _Filter _filter = _Filter.all;
+
+  // Tablet two-pane: the donor open on the right.
+  bool _split = false;
+  String? _selectedId;
+
+  void _select(String id) => setState(() => _selectedId = id);
 
   @override
   Widget build(BuildContext context) {
@@ -59,16 +81,70 @@ class _DonorsScreenState extends State<DonorsScreen> {
           if (r.daysFrom(now) <= 30) (d, r),
     ]..sort((a, b) => a.$2.daysFrom(now).compareTo(b.$2.daysFrom(now)));
 
+    final width = MediaQuery.sizeOf(context).width;
+    final split = _split =
+        Breakpoints.useSidebar(context) && SplitPane.fits(width - 140);
+    if (split) {
+      final ids = list.map((d) => d.id).toSet();
+      if (_selectedId == null || !ids.contains(_selectedId)) {
+        _selectedId = list.isEmpty ? null : list.first.id;
+      }
+    }
+
+    final listView = _listView(context, text, guests, now, list, comingUp);
+    final fab = FloatingActionButton.extended(
+      heroTag: 'record-donation',
+      onPressed: () => showDonationSheet(context),
+      backgroundColor: AppColors.forest,
+      foregroundColor: AppColors.ivory,
+      icon: const Icon(Icons.volunteer_activism_outlined),
+      label: const Text('Record donation'),
+    );
+
+    if (split) {
+      return Scaffold(
+        backgroundColor: AppColors.ivory,
+        body: SplitPane(
+          nested: true,
+          detailKey: ValueKey(_selectedId ?? 'none'),
+          list: Stack(
+            children: [
+              Positioned.fill(child: listView),
+              Positioned(
+                right: 16,
+                bottom: MediaQuery.paddingOf(context).bottom + 18,
+                child: fab,
+              ),
+            ],
+          ),
+          detail: _selectedId == null
+              ? const SplitPlaceholder(
+                  icon: Icons.volunteer_activism_rounded,
+                  title: 'Donor profiles',
+                  message:
+                      'Choose a donor to see everything they have given, their visits and dates to remember.',
+                )
+              : DonorProfileScreen(donorId: _selectedId!),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppColors.ivory,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showDonationSheet(context),
-        backgroundColor: AppColors.forest,
-        foregroundColor: AppColors.ivory,
-        icon: const Icon(Icons.volunteer_activism_outlined),
-        label: const Text('Record donation'),
-      ),
-      body: SafeArea(
+      floatingActionButton: fab,
+      body: listView,
+    );
+  }
+
+  Widget _listView(
+    BuildContext context,
+    TextTheme text,
+    GuestsStore guests,
+    DateTime now,
+    List<Donor> list,
+    List<(Donor, RememberDate)> comingUp,
+  ) {
+    return SafeArea(
         bottom: false,
         child: ListView(
           physics: const BouncingScrollPhysics(),
@@ -77,13 +153,14 @@ class _DonorsScreenState extends State<DonorsScreen> {
           children: [
             PageHeader(
               title: 'Donations',
-              subtitle: '${guests.donors.length} donor profiles · well-wishers',
+              subtitle:
+                  '${guests.donors.length} donor ${guests.donors.length == 1 ? 'profile' : 'profiles'} · well-wishers',
               trailing: IconButton(
                 tooltip: 'New profile',
                 onPressed: () async {
                   final d = await showDonorForm(context);
                   if (d != null && context.mounted) {
-                    DonorProfileScreen.open(context, d.id);
+                    _openDonor(context, d.id);
                   }
                 },
                 style: IconButton.styleFrom(
@@ -187,7 +264,7 @@ class _DonorsScreenState extends State<DonorsScreen> {
                     final (d, r) = comingUp[i];
                     final days = r.daysFrom(now);
                     return Pressable(
-                      onTap: () => DonorProfileScreen.open(context, d.id),
+                      onTap: () => _openDonor(context, d.id),
                       semanticLabel: '${d.who}, ${r.label}',
                       child: Container(
                         width: 250,
@@ -250,20 +327,26 @@ class _DonorsScreenState extends State<DonorsScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: InfoCard(children: [
                   for (var i = 0; i < list.length; i++)
-                    _DonorRow(donor: list[i], last: i == list.length - 1),
+                    _DonorRow(
+                        donor: list[i],
+                        last: i == list.length - 1,
+                        selected: _split && list[i].id == _selectedId),
                 ]),
               ),
           ],
         ),
-      ),
     );
   }
 }
 
 class _DonorRow extends StatelessWidget {
-  const _DonorRow({required this.donor, required this.last});
+  const _DonorRow(
+      {required this.donor, required this.last, this.selected = false});
   final Donor donor;
   final bool last;
+
+  /// Open in the tablet panel right now.
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -274,9 +357,9 @@ class _DonorRow extends StatelessWidget {
     return Column(
       children: [
         Material(
-          type: MaterialType.transparency,
+          color: selected ? AppColors.sand : Colors.transparent,
           child: InkWell(
-            onTap: () => DonorProfileScreen.open(context, d.id),
+            onTap: () => _openDonor(context, d.id),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
               child: Row(
@@ -358,7 +441,7 @@ class _GiftRow extends StatelessWidget {
           child: InkWell(
             onTap: g.donorId == null
                 ? null
-                : () => DonorProfileScreen.open(context, g.donorId!),
+                : () => _openDonor(context, g.donorId!),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
               child: Row(

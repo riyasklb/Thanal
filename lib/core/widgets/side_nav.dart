@@ -139,9 +139,13 @@ class SideNav extends StatelessWidget {
             ),
           ),
           if (items.isNotEmpty)
-            Padding(
+            SizedBox(
+              width: double.infinity,
+              child: Padding(
               padding: EdgeInsets.fromLTRB(12, 8, 12, pad.bottom + 20),
+              // Full menu width, so the gold pill matches the items above.
               child: Stack(
+                fit: StackFit.passthrough,
                 children: [
                   Positioned.fill(
                     child: AnimatedOpacity(
@@ -153,6 +157,7 @@ class SideNav extends StatelessWidget {
                   item(items.length - 1),
                 ],
               ),
+            ),
             ),
         ],
       ),
@@ -185,6 +190,7 @@ class _Item extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
+          key: ValueKey('side-${item.label}'),
           onTap: onTap,
           borderRadius: BorderRadius.circular(22),
           splashColor: Colors.white.withValues(alpha: 0.08),

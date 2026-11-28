@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import '../../core/layout/readable_width.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/media/attachments.dart';
@@ -27,7 +29,7 @@ class AdmissionScreen extends StatefulWidget {
 
   static Future<void> open(BuildContext context) => Navigator.of(context)
       .push(MaterialPageRoute<void>(
-          fullscreenDialog: true, builder: (_) => const AdmissionScreen()));
+          fullscreenDialog: true, builder: (_) => const ReadableWidth(child: AdmissionScreen())));
 
   @override
   State<AdmissionScreen> createState() => _AdmissionScreenState();

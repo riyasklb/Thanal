@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../core/layout/readable_width.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -59,7 +61,7 @@ class MedicationRoundScreen extends StatefulWidget {
   const MedicationRoundScreen({super.key});
 
   static Future<void> open(BuildContext context) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const MedicationRoundScreen()));
+      .push(MaterialPageRoute<void>(builder: (_) => const ReadableWidth(child: MedicationRoundScreen())));
 
   @override
   State<MedicationRoundScreen> createState() => _MedicationRoundScreenState();

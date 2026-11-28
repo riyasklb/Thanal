@@ -50,7 +50,10 @@ class DepartmentScreen extends StatelessWidget {
           padding: EdgeInsets.only(
               bottom: MediaQuery.paddingOf(context).bottom + 100),
           children: [
-            PageHeader(title: d.label, subtitle: '${team.length} people'),
+            PageHeader(
+                title: d.label,
+                subtitle:
+                    '${team.length} ${team.length == 1 ? 'person' : 'people'}'),
 
             // ---------------------------------------------- Job counts
             Padding(

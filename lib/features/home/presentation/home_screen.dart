@@ -260,6 +260,23 @@ class _HomeContent extends StatelessWidget {
         house: house,
         onTap: widget.onOpenResidents,
         staffCount: app.staff.loaded ? app.staff.total : null,
+        middle: app.auth.role.seesDonations
+            ? HouseFigure(
+                value: Formatters.inr(
+                    app.guests.receivedThisMonth(DateTime.now())),
+                label: 'Donations',
+                icon: Icons.volunteer_activism_outlined,
+                onTap: () => DonorsScreen.open(context),
+              )
+            : app.auth.role.seesVisitors
+                ? HouseFigure(
+                    value:
+                        '${app.guests.peopleInHouse + app.store.visitsInProgress.length}',
+                    label: 'Visitors now',
+                    icon: Icons.how_to_reg_outlined,
+                    onTap: () => VisitorsScreen.open(context),
+                  )
+                : null,
       )),
       const SizedBox(height: 32),
       reveal(SerifSectionHeader(

@@ -12,9 +12,17 @@ import '../../../../data/models.dart';
 /// supporting figures beside it, and a chevron into Residents.
 class HouseStatsCard extends StatelessWidget {
   const HouseStatsCard(
-      {super.key, required this.house, this.onTap, this.staffCount});
+      {super.key,
+      required this.house,
+      this.onTap,
+      this.staffCount,
+      this.middle});
 
   final HouseInfo house;
+
+  /// Figure shown between In Hospital and Staff (Donations this month, or
+  /// Visitors now for roles that don't see money). Has its own tap.
+  final HouseFigure? middle;
 
   /// People in the staff list (falls back to the house figure while loading).
   final int? staffCount;
@@ -32,7 +40,7 @@ class HouseStatsCard extends StatelessWidget {
         onTap: onTap,
         pressedScale: 0.985,
         semanticLabel:
-            '${house.atHome} residents at home, ${house.inHospital} in hospital, ${house.onLeave} on leave, ${house.staffOnDuty} staff on duty. Open residents',
+            '${house.atHome} residents at home, ${house.inHospital} in hospital, ${middle == null ? '' : '${middle!.value} ${middle!.label}, '}${staffCount ?? house.staffOnDuty} staff. Open residents',
         child: Container(
           height: 104 * scale,
           decoration: BoxDecoration(
@@ -97,17 +105,20 @@ class HouseStatsCard extends StatelessWidget {
                   child: Row(
                     children: [
                       _Figure(
-                          value: house.inHospital,
+                          value: '${house.inHospital}',
                           label: 'In Hospital',
                           icon: Icons.bed_outlined),
+                      if (middle != null) ...[
+                        const _Divider(),
+                        _Figure(
+                            value: middle!.value,
+                            label: middle!.label,
+                            icon: middle!.icon,
+                            onTap: middle!.onTap),
+                      ],
                       const _Divider(),
                       _Figure(
-                          value: house.onLeave,
-                          label: 'On Leave',
-                          icon: Icons.event_available_outlined),
-                      const _Divider(),
-                      _Figure(
-                          value: staffCount ?? house.staffOnDuty,
+                          value: '${staffCount ?? house.staffOnDuty}',
                           label: 'Staff',
                           icon: Icons.diversity_3_outlined),
                       const Padding(
@@ -126,17 +137,29 @@ class HouseStatsCard extends StatelessWidget {
   }
 }
 
-class _Figure extends StatelessWidget {
-  const _Figure({required this.value, required this.label, required this.icon});
+/// One supporting figure for [HouseStatsCard.middle].
+class HouseFigure {
+  const HouseFigure(
+      {required this.value, required this.label, required this.icon, this.onTap});
 
-  final int value;
+  final String value;
   final String label;
   final IconData icon;
+  final VoidCallback? onTap;
+}
+
+class _Figure extends StatelessWidget {
+  const _Figure(
+      {required this.value, required this.label, required this.icon, this.onTap});
+
+  final String value;
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Padding(
+    final figure = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -145,7 +168,7 @@ class _Figure extends StatelessWidget {
             const SizedBox(height: 6),
             FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text('$value',
+              child: Text(value,
                   style: AppTypography.serif(20, weight: FontWeight.w600,
                       height: 1)),
             ),
@@ -164,7 +187,15 @@ class _Figure extends StatelessWidget {
             ),
           ],
         ),
-      ),
+      );
+    return Expanded(
+      child: onTap == null
+          ? figure
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: figure,
+            ),
     );
   }
 }

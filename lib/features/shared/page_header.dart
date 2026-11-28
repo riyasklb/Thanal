@@ -6,6 +6,10 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/pressable.dart';
 
 /// Back button + serif title + subtitle, for pushed pages.
+/// Route settings for a screen opened from the tablet side menu: it is a
+/// section of the app, so its header shows no back arrow.
+const menuRoute = RouteSettings(name: 'menu-section');
+
 class PageHeader extends StatelessWidget {
   const PageHeader({
     super.key,
@@ -24,6 +28,11 @@ class PageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // No back arrow when the page is the first thing in its panel (tablet).
+    final route = ModalRoute.of(context);
+    final showBack = this.showBack &&
+        (route?.canPop ?? true) &&
+        route?.settings.name != menuRoute.name;
     return Padding(
       padding: const EdgeInsets.fromLTRB(AppSpacing.md, 8, AppSpacing.md, 0),
       child: Row(

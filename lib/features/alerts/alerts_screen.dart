@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/layout/readable_width.dart';
+
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/widgets/pressable.dart';
@@ -15,7 +17,7 @@ class AlertsScreen extends StatefulWidget {
   const AlertsScreen({super.key});
 
   static Future<void> open(BuildContext context) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const AlertsScreen()));
+      .push(MaterialPageRoute<void>(builder: (_) => const ReadableWidth(child: AlertsScreen())));
 
   @override
   State<AlertsScreen> createState() => _AlertsScreenState();

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/layout/breakpoints.dart';
+import '../../core/layout/split_pane.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -10,6 +12,7 @@ import '../../core/widgets/resident_avatar.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
+import '../../state/residents_store.dart';
 import '../admission/admission_screen.dart';
 import '../alerts/alert_card.dart';
 import '../alerts/alerts_screen.dart';
@@ -53,7 +56,17 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
     super.dispose();
   }
 
-  void _open(Resident r) => ResidentProfileScreen.open(context, r.id);
+  /// Tablet two-pane: the resident open on the right.
+  String? _selectedId;
+  bool _split = false;
+
+  void _open(Resident r) {
+    if (_split) {
+      setState(() => _selectedId = r.id);
+    } else {
+      ResidentProfileScreen.open(context, r.id);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -105,6 +118,51 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
     };
     final birthdays = store.upcomingBirthdays(14);
 
+    final width = MediaQuery.sizeOf(context).width;
+    final split = _split = Breakpoints.useSidebar(context) &&
+        SplitPane.fits(width - 140);
+    if (split) {
+      // Keep a resident open: the chosen one if still listed, else the first.
+      final ids = results.map((r) => r.id).toSet();
+      if (_selectedId == null || !ids.contains(_selectedId)) {
+        _selectedId = results.isEmpty ? null : results.first.id;
+      }
+      final listPane = _listPane(context, store, health, results, grouped,
+          groups, birthdays, topAlert);
+      return SplitPane(
+        list: listPane,
+        detailKey: ValueKey(_selectedId ?? 'none'),
+        detail: _selectedId == null
+            ? SplitPlaceholder(
+                icon: Icons.people_alt_rounded,
+                title: store.items.isEmpty
+                    ? 'No residents yet'
+                    : 'Choose a resident',
+                message: store.items.isEmpty
+                    ? 'Once someone is admitted, their profile opens here.'
+                    : 'Tap a name on the left to see their care, visitors and timeline here.',
+              )
+            : ResidentProfileScreen(
+                key: ValueKey(_selectedId),
+                residentId: _selectedId!,
+                embedded: true,
+              ),
+      );
+    }
+    return _listPane(context, store, health, results, grouped, groups,
+        birthdays, topAlert);
+  }
+
+  Widget _listPane(
+    BuildContext context,
+    ResidentsStore store,
+    bool health,
+    List<Resident> results,
+    bool grouped,
+    Map<CareType, List<Resident>> groups,
+    List<Resident> birthdays,
+    AiAlert? Function(Resident) topAlert,
+  ) {
     return SafeArea(
       bottom: false,
       child: RefreshIndicator(
@@ -303,12 +361,18 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
         sliver: SliverList.separated(
           itemCount: list.length,
           separatorBuilder: (_, _) => const Divider(indent: 66),
-          itemBuilder: (context, i) => ResidentTile(
-            resident: list[i],
-            topAlert: _health ? topAlert(list[i]) : null,
-            showHealth: _health,
-            onTap: () => _open(list[i]),
-          ),
+          itemBuilder: (context, i) {
+            final tile = ResidentTile(
+              resident: list[i],
+              topAlert: _health ? topAlert(list[i]) : null,
+              showHealth: _health,
+              onTap: () => _open(list[i]),
+            );
+            return _split
+                ? SelectedRow(
+                    selected: list[i].id == _selectedId, child: tile)
+                : tile;
+          },
         ),
       );
 }
@@ -434,6 +498,7 @@ class _HeaderButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Pressable(
+      key: ValueKey('header-$label'),
       onTap: onTap,
       semanticLabel: badge > 0 ? '$label, $badge visiting now' : label,
       child: Stack(

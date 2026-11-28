@@ -86,10 +86,14 @@ class StaffTile extends StatelessWidget {
     required this.staff,
     required this.last,
     this.showDepartment = false,
+    this.onTap,
   });
   final Staff staff;
   final bool last;
   final bool showDepartment;
+
+  /// Replaces opening the profile page (tablet: shows it in the panel).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +110,7 @@ class StaffTile extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             key: ValueKey('staff-${s.id}'),
-            onTap: () => StaffProfileScreen.open(context, s.id),
+            onTap: onTap ?? () => StaffProfileScreen.open(context, s.id),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
               child: Row(

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/layout/readable_width.dart';
+
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/utils/formatters.dart';
@@ -13,7 +15,7 @@ class ActivityScreen extends StatefulWidget {
   const ActivityScreen({super.key});
 
   static Future<void> open(BuildContext context) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const ActivityScreen()));
+      .push(MaterialPageRoute<void>(builder: (_) => const ReadableWidth(child: ActivityScreen())));
 
   @override
   State<ActivityScreen> createState() => _ActivityScreenState();

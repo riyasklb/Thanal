@@ -17,6 +17,7 @@ import '../admin/account_parts.dart';
 import '../admin/activity_screen.dart';
 import '../admin/logins_screen.dart';
 import '../donors/donors_screen.dart';
+import '../onboarding/welcome_tour.dart';
 import '../staff/staff_screen.dart';
 import '../visitors/visitors_screen.dart';
 
@@ -232,6 +233,8 @@ class MoreScreen extends StatelessWidget {
     ];
     final youPart = <Widget>[
           group('You', const [
+            _Module('My role & access', 'What you can do, who looks after the rest',
+                Icons.verified_user_outlined, AppColors.sand, AppColors.goldDeep),
             _Module('Change my PIN', 'Pick a new 6-digit PIN',
                 Icons.password_rounded, AppColors.sage, AppColors.forest),
             _Module('Sign out', 'Use this on a shared phone',
@@ -568,6 +571,7 @@ class _ModuleRow extends StatelessWidget {
         'Staff' => StaffScreen.open(context),
         'Logins & roles' => LoginsScreen.open(context),
         'Activity log' => ActivityScreen.open(context),
+        'My role & access' => WelcomeTour.open(context),
         'Change my PIN' => _changePin(context),
         'Sign out' => confirmSignOut(context),
         _ => showSoon(context, module.title),

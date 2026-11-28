@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../state/app_scope.dart';
 import '../home/presentation/widgets/brand_mark.dart';
+import '../onboarding/welcome_tour.dart';
 import '../shell/app_shell.dart';
 import 'sign_in_screen.dart';
 
@@ -30,8 +31,13 @@ class AuthGate extends StatelessWidget {
     } else if (me.mustSetPin) {
       child = const SignInScreen(key: ValueKey('set-pin'), setup: true);
     } else {
-      // A fresh shell per person and role.
-      child = AppShell(key: ValueKey('${me.id}-${me.role.key}'));
+      // A fresh shell per person and role — with a short guide to that
+      // role the first time they open it on this device.
+      child = WelcomeGate(
+        key: ValueKey('${me.id}-${me.role.key}'),
+        account: me,
+        child: const AppShell(),
+      );
     }
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 300),

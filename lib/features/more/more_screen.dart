@@ -255,7 +255,8 @@ class MoreScreen extends StatelessWidget {
   }
 }
 
-Future<void> _signOut(BuildContext context) async {
+/// Asks first, then signs out (also used by the tablet menu).
+Future<void> confirmSignOut(BuildContext context) async {
   final auth = AppScope.read(context).auth;
   final ok = await showDialog<bool>(
     context: context,
@@ -525,7 +526,7 @@ class _ModuleRow extends StatelessWidget {
         'Logins & roles' => LoginsScreen.open(context),
         'Activity log' => ActivityScreen.open(context),
         'Change my PIN' => _changePin(context),
-        'Sign out' => _signOut(context),
+        'Sign out' => confirmSignOut(context),
         _ => showSoon(context, module.title),
       },
       pressedScale: 0.985,

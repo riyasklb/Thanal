@@ -133,7 +133,7 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
                           const SizedBox(height: 2),
                           Text(
                               store.loaded
-                                  ? '${store.items.length} people in our care'
+                                  ? '${store.items.length} ${store.items.length == 1 ? 'person' : 'people'} in our care'
                                   : 'Loading records…',
                               style: Theme.of(context)
                                   .textTheme

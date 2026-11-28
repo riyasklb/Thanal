@@ -7,6 +7,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/layout/breakpoints.dart';
 
 /// Plays a public Facebook video/reel in-app through Facebook's official
 /// embedded player, with "Open in Facebook" as a fallback.
@@ -86,7 +87,7 @@ class _VideoScreenState extends State<VideoScreen> {
 
   @override
   void dispose() {
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    Breakpoints.applyOrientation();
     super.dispose();
   }
 

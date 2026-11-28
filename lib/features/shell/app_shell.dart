@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/floating_nav_bar.dart';
+import '../../core/widgets/side_nav.dart';
 import '../../data/auth/app_role.dart';
 import '../../state/app_scope.dart';
 import '../donors/donors_screen.dart';
@@ -20,6 +24,8 @@ enum _Tab { home, residents, visitors, staff, profile }
 /// * Nurse:                 Home · Residents · [Visitors]  · Staff · Profile
 /// * Front office:          Home · Visitors  · [Donations] · Residents · Profile
 ///
+/// Phones get the floating bottom bar; tablets (≥ 720 wide) get a left
+/// menu with the same sections plus Visitors / Donations where allowed.
 /// Tabs stay alive and cross-fade; Android back returns to Home.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -28,7 +34,17 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
+/// One line of the tablet menu: a tab, or a screen it opens.
+class _SideEntry {
+  const _SideEntry(this.item, {this.tab, this.open});
+
+  final SideNavItem item;
+  final _Tab? tab;
+  final void Function(BuildContext context)? open;
+}
+
 class _AppShellState extends State<AppShell> {
+  static const _sheetRadius = 40.0;
   int _index = 0;
   final _visited = <int>{0};
 
@@ -62,6 +78,34 @@ class _AppShellState extends State<AppShell> {
             activeIcon: Icons.person_rounded),
       };
 
+  static SideNavItem _side(NavDestination d) =>
+      SideNavItem(label: d.label, icon: d.icon, activeIcon: d.activeIcon);
+
+  /// Home · Residents · Visitors · Donations · Staff · Profile — only what
+  /// this role may use.
+  static List<_SideEntry> _menuFor(AppRole role, List<_Tab> tabs) {
+    _SideEntry tab(_Tab t) => _SideEntry(_side(_destination(t)), tab: t);
+    return [
+      tab(_Tab.home),
+      if (tabs.contains(_Tab.residents)) tab(_Tab.residents),
+      if (tabs.contains(_Tab.visitors))
+        tab(_Tab.visitors)
+      else if (role.seesVisitors)
+        _SideEntry(_side(_destination(_Tab.visitors)),
+            open: (c) => VisitorsScreen.open(c)),
+      if (role.seesDonations)
+        _SideEntry(
+          const SideNavItem(
+              label: 'Donations',
+              icon: Icons.volunteer_activism_outlined,
+              activeIcon: Icons.volunteer_activism_rounded),
+          open: (c) => DonorsScreen.open(c),
+        ),
+      if (tabs.contains(_Tab.staff)) tab(_Tab.staff),
+      tab(_Tab.profile),
+    ];
+  }
+
   void _select(int i) => setState(() {
         _index = i;
         _visited.add(i);
@@ -86,24 +130,87 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final role = AppScope.of(context).auth.role;
+    final app = AppScope.of(context);
+    final role = app.auth.role;
     final tabs = _tabsFor(role);
     final donations = role.seesDonations;
 
-    return PopScope(
-      canPop: _index == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _select(0);
-      },
-      child: Scaffold(
-        extendBody: true,
-        body: Stack(
+    final pages = Stack(
+      children: [
+        for (var i = 0; i < tabs.length; i++)
+          if (_visited.contains(i))
+            _FadeThroughTab(active: i == _index, child: _page(tabs, i)),
+      ],
+    );
+
+    final Widget scaffold;
+    if (Breakpoints.useSidebar(context)) {
+      final menu = _menuFor(role, tabs);
+      // Home's photo runs under the status bar: light icons there.
+      final onHome = tabs[_index] == _Tab.home;
+      scaffold = AnnotatedRegion<SystemUiOverlayStyle>(
+        value: onHome
+            ? AppTheme.overlayStyle.copyWith(
+                statusBarIconBrightness: Brightness.light,
+                statusBarBrightness: Brightness.dark)
+            : AppTheme.overlayStyle,
+        child: Scaffold(
+        backgroundColor: SideNav.color,
+        body: DecoratedBox(
+          decoration: const BoxDecoration(gradient: SideNav.background),
+          child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < tabs.length; i++)
-              if (_visited.contains(i))
-                _FadeThroughTab(active: i == _index, child: _page(tabs, i)),
+            SideNav(
+              items: [for (final e in menu) e.item],
+              selectedIndex: menu.indexWhere((e) => e.tab == tabs[_index]),
+              onSelected: (i) {
+                final e = menu[i];
+                if (e.tab != null) {
+                  _selectTab(tabs, e.tab!);
+                } else {
+                  e.open!(context);
+                }
+              },
+            ),
+            Expanded(
+              // The page is a cream sheet with soft curved corners resting
+              // on the green.
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.horizontal(
+                      left: Radius.circular(_sheetRadius)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.28),
+                      blurRadius: 32,
+                      offset: const Offset(-8, 0),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.horizontal(
+                      left: Radius.circular(_sheetRadius)),
+                  child: ColoredBox(
+                    color: AppColors.ivory,
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeLeft: true,
+                      child: pages,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
+        ),
+      ),
+      );
+    } else {
+      scaffold = Scaffold(
+        extendBody: true,
+        body: pages,
         bottomNavigationBar: FloatingNavBar(
           destinations: [for (final t in tabs) _destination(t)],
           selectedIndex: _index,
@@ -117,7 +224,15 @@ class _AppShellState extends State<AppShell> {
               ? Icons.volunteer_activism_outlined
               : Icons.how_to_reg_outlined,
         ),
-      ),
+      );
+    }
+
+    return PopScope(
+      canPop: _index == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _select(0);
+      },
+      child: scaffold,
     );
   }
 }

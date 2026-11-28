@@ -2,18 +2,23 @@ import 'package:flutter/material.dart';
 
 import '../../../core/widgets/throttled_network_image.dart';
 
+import '../../../core/layout/breakpoints.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/feedback.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/fade_slide_in.dart';
 import '../../../core/widgets/floating_nav_bar.dart';
 import '../../../data/care_repository.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
+import '../../donors/donors_screen.dart';
 import '../../gallery/gallery_screen.dart';
 import '../../medication/medication_round_screen.dart';
 import '../../video/video_screen.dart';
+import '../../visitors/visitors_screen.dart';
+import 'home_tablet.dart';
 import 'widgets/attention_list.dart';
 import 'widgets/event_card.dart';
 import 'widgets/home_header.dart';
@@ -164,6 +169,71 @@ class _HomeContent extends StatelessWidget {
         .attention()
         .where((_) => app.auth.role.seesHealth)
         .toList();
+
+    if (Breakpoints.useSidebar(context)) {
+      final role = app.auth.role;
+      final now = DateTime.now();
+      final away = [
+        if (house.inHospital > 0) '${house.inHospital} in hospital',
+        if (house.onLeave > 0) '${house.onLeave} on leave',
+      ];
+      return TabletHome(
+        houseName: house.name,
+        place: house.place,
+        firstName: firstName,
+        photo: photo,
+        unreadCount: attention.length,
+        heroImage: CareRepository.heroImageUrl,
+        stats: [
+          TabletStat(
+            value: Formatters.number(house.residents),
+            label: 'Residents',
+            note: away.isEmpty ? null : away.join(' · '),
+            icon: Icons.people_alt_rounded,
+            onTap: widget.onOpenResidents,
+          ),
+          TabletStat(
+            value: app.staff.loaded ? Formatters.number(app.staff.total) : '–',
+            label: 'Staff',
+            icon: Icons.groups_rounded,
+          ),
+          if (role.seesDonations)
+            TabletStat(
+              value: Formatters.inr(app.guests.receivedThisMonth(now)),
+              label: 'Donations',
+              icon: Icons.favorite_rounded,
+              onTap: () => DonorsScreen.open(context),
+            ),
+          if (role.seesVisitors)
+            TabletStat(
+              value: '${app.guests.peopleInHouse + app.store.visitsInProgress.length}',
+              label: 'Visitors now',
+              icon: Icons.how_to_reg_rounded,
+              onTap: () => VisitorsScreen.open(context),
+            ),
+        ],
+        moments: CareRepository.moments,
+        event: repo.nextEvent(),
+        update: repo.updates().firstOrNull,
+        onRefresh: onRefresh,
+        onNotifications: () => _openAttention(context, attention),
+        onProfile: widget.onOpenProfile,
+        onPlay: () => _playOurHome(context),
+        onDetails: widget.onOpenResidents,
+        onGallery: () => GalleryScreen.open(context),
+        onMoment: (m) => switch (m.kind) {
+          MomentKind.videos => _playOurHome(context),
+          MomentKind.events =>
+            GalleryScreen.open(context, category: GalleryCategory.celebrations),
+          MomentKind.homes =>
+            GalleryScreen.open(context, category: GalleryCategory.team),
+          _ => GalleryScreen.open(context),
+        },
+        onEvent: () => showSoon(context, 'Event details'),
+        onAllEvents: () => showSoon(context, 'All events'),
+        onUpdate: (u) => showSoon(context, u.title),
+      );
+    }
 
     var order = 0;
     Widget reveal(Widget child) => FadeSlideIn(

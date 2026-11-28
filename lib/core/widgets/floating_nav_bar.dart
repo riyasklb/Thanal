@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../layout/breakpoints.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 
@@ -43,6 +44,8 @@ class FloatingNavBar extends StatelessWidget {
   /// Vertical space the bar occupies, for content bottom padding.
   static double occupiedHeight(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
+    // Tablets use the left menu: no bar to clear.
+    if (Breakpoints.useSidebar(context)) return bottom + AppSpacing.lg;
     return height + _bottomGap(bottom) + AppSpacing.md;
   }
 

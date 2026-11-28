@@ -1,22 +1,24 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_driver/driver_extension.dart'; // TEMP
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/supabase_config.dart';
+import 'core/layout/breakpoints.dart';
 import 'core/network/logging_client.dart';
 import 'core/theme/app_theme.dart';
 
 Future<void> main() async {
+  if (kDebugMode) enableFlutterDriverExtension(enableTextEntryEmulation: false); // TEMP
   WidgetsFlutterBinding.ensureInitialized();
 
   // Edge-to-edge on Android, transparent bars on both platforms.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(AppTheme.overlayStyle);
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-  ]);
+  // Phones upright; tablets turn freely (reception desks use landscape).
+  await Breakpoints.applyOrientation();
 
   // Logins, roles and the activity log live in Supabase (Mumbai).
   await Supabase.initialize(

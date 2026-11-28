@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/supabase_config.dart';
+import 'core/network/logging_client.dart';
 import 'core/theme/app_theme.dart';
 
 Future<void> main() async {
@@ -20,6 +22,8 @@ Future<void> main() async {
   await Supabase.initialize(
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.publishableKey,
+    // Debug builds log every call (secrets redacted); release builds don't.
+    httpClient: kDebugMode ? LoggingClient() : null,
   );
 
   runApp(const ThanalApp());

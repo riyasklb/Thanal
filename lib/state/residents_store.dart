@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
 
 import '../data/api/alert_engine.dart';
 import '../data/api/residents_api.dart';
 import '../data/models.dart';
 
 /// Client-side cache over [ResidentsApi]. Screens listen to this; every
-/// write goes through the API and the cache is updated from its response.
+/// write goes through the database and the cache is updated from its answer.
+/// Alerts and birthdays are worked out on the phone from the real records.
 class ResidentsStore extends ChangeNotifier {
   ResidentsStore({ResidentsApi? api}) : api = api ?? ResidentsApi();
 
@@ -16,13 +20,18 @@ class ResidentsStore extends ChangeNotifier {
 
   bool loading = false;
   Object? error;
+  bool _loaded = false;
+
+  /// True once the list has come back — even when it is empty.
+  bool get loaded => _loaded;
 
   List<AiAlert> _alerts = const [];
   bool analysing = false;
   final _reviewed = <String>{};
   final _celebrations = <String>{};
 
-  bool get loaded => _items.isNotEmpty;
+  RealtimeChannel? _live;
+  Timer? _debounce;
 
   Resident? byId(String id) {
     for (final r in _items) {
@@ -33,31 +42,64 @@ class ResidentsStore extends ChangeNotifier {
 
   // ---------------------------------------------------------------- Loads
 
+  /// After sign-in: load the list and follow changes from other phones.
+  void start() {
+    load();
+    _live ??= api.watch(() {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 800), _quietReload);
+    });
+  }
+
+  /// After sign-out: forget everything.
+  void stop() {
+    _debounce?.cancel();
+    final ch = _live;
+    _live = null;
+    if (ch != null) api.unwatch(ch).catchError((_) {});
+    _items = const [];
+    _alerts = const [];
+    _reviewed.clear();
+    _celebrations.clear();
+    _loaded = false;
+    error = null;
+    notifyListeners();
+  }
+
   Future<void> load() async {
     loading = true;
     error = null;
     notifyListeners();
     try {
       _items = await api.listResidents();
-      loading = false;
-      notifyListeners();
-      await analyse();
+      _loaded = true;
+      analyse();
     } catch (e) {
       error = e;
+    } finally {
       loading = false;
       notifyListeners();
     }
   }
 
-  Future<void> analyse() async {
-    analysing = true;
-    notifyListeners();
+  /// Reload without spinners, for live updates.
+  Future<void> _quietReload() async {
     try {
-      _alerts = await api.analyse();
-    } finally {
-      analysing = false;
+      _items = await api.listResidents();
+      _loaded = true;
+      error = null;
+      analyse();
       notifyListeners();
+    } catch (_) {
+      // Keep what's on screen; the next change or pull-to-refresh retries.
     }
+  }
+
+  /// Checks every resident's records for things that need attention.
+  void analyse() {
+    final now = DateTime.now();
+    _alerts = [for (final r in _items) ...AlertEngine.analyse(r, now)]
+      ..sort((a, b) => a.severity.rank.compareTo(b.severity.rank));
   }
 
   // ----------------------------------------------------------------- Alerts
@@ -114,6 +156,10 @@ class ResidentsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ----------------------------------------------------------------- Counts
+
+  int count(ResidentStatus s) => _items.where((r) => r.status == s).length;
+
   // ----------------------------------------------------------------- Visits
 
   List<(Resident, Visit)> get visitsInProgress => [
@@ -132,35 +178,53 @@ class ResidentsStore extends ChangeNotifier {
 
   // ----------------------------------------------------------------- Writes
 
-
   /// Set by AppState: records who did what in the activity log.
   void Function(String action, String detail)? audit;
 
-  Future<Resident> _apply(Future<Resident> call, [String? action]) async {
-    final updated = await call;
+  void _put(Resident updated, String? action) {
     if (action != null) {
       final id = updated.id;
       audit?.call(action, 'Resident ••${id.substring(id.length - 4)}');
     }
     _items = [for (final r in _items) r.id == updated.id ? updated : r];
-    if (!_items.any((r) => r.id == updated.id)) _items = [updated, ..._items];
+    if (!_items.any((r) => r.id == updated.id)) {
+      _items = [..._items, updated]
+        ..sort((a, b) => a.fullName.compareTo(b.fullName));
+    }
     _reanalyse(updated);
     notifyListeners();
+  }
+
+  Future<Resident> _apply(Future<Resident> call, [String? action]) async {
+    final updated = await call;
+    _put(updated, action);
     return updated;
   }
 
-  Future<Resident> admit(Resident r) => _apply(api.admit(r), 'Admitted resident');
+  /// Admits and returns the saved resident with their register number.
+  /// If only the photo or papers failed, the resident is still added and
+  /// [PartialSave] is thrown so the screen can say what to redo.
+  Future<Resident> admit(Resident r) async {
+    try {
+      return await _apply(api.admit(r), 'Admitted resident');
+    } on PartialSave catch (e) {
+      _put(e.resident, 'Admitted resident');
+      rethrow;
+    }
+  }
 
   Future<Resident> checkIn(String id,
           {required String visitorName,
           required String relation,
           required VisitPurpose purpose,
           String notes = ''}) =>
-      _apply(api.checkIn(id,
-          visitorName: visitorName,
-          relation: relation,
-          purpose: purpose,
-          notes: notes), 'Family visit in');
+      _apply(
+          api.checkIn(id,
+              visitorName: visitorName,
+              relation: relation,
+              purpose: purpose,
+              notes: notes),
+          'Family visit in');
 
   Future<Resident> checkOut(String id, String visitId, {String notes = ''}) =>
       _apply(api.checkOut(id, visitId, notes: notes), 'Family visit out');
@@ -172,16 +236,19 @@ class ResidentsStore extends ChangeNotifier {
           required IdProof idProof,
           String idNumber = '',
           bool isGuardian = false}) =>
-      _apply(api.addApprovedVisitor(id,
-          name: name,
-          relation: relation,
-          phone: phone,
-          idProof: idProof,
-          idNumber: idNumber,
-          isGuardian: isGuardian), 'Added approved visitor');
+      _apply(
+          api.addApprovedVisitor(id,
+              name: name,
+              relation: relation,
+              phone: phone,
+              idProof: idProof,
+              idNumber: idNumber,
+              isGuardian: isGuardian),
+          'Added approved visitor');
 
   Future<Resident> removeApprovedVisitor(String id, String visitorId) =>
-      _apply(api.removeApprovedVisitor(id, visitorId), 'Removed approved visitor');
+      _apply(api.removeApprovedVisitor(id, visitorId),
+          'Removed approved visitor');
 
   Future<Resident> saveCondition(String id, MedicalCondition c) =>
       _apply(api.saveCondition(id, c), 'Updated a health condition');
@@ -199,4 +266,12 @@ class ResidentsStore extends ChangeNotifier {
 
   Future<Resident> removeAttachment(String id, String attachmentId) =>
       _apply(api.removeAttachment(id, attachmentId), 'Removed a document');
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    final ch = _live;
+    if (ch != null) api.unwatch(ch).catchError((_) {});
+    super.dispose();
+  }
 }

@@ -147,7 +147,17 @@ class _HomeContent extends StatelessWidget {
     final firstName = me?.firstName ?? 'there';
     final ImageProvider? photo =
         me?.photoUrl == null ? null : ThrottledNetworkImage(me!.photoUrl!);
-    const house = CareRepository.house;
+    // House name from settings; the numbers come from the real register.
+    const base = CareRepository.house;
+    final house = HouseInfo(
+      name: base.name,
+      place: base.place,
+      residents: app.store.items.length,
+      capacity: base.capacity,
+      staffOnDuty: base.staffOnDuty,
+      inHospital: app.store.count(ResidentStatus.hospital),
+      onLeave: app.store.count(ResidentStatus.leave),
+    );
     final topInset = MediaQuery.paddingOf(context).top;
     // Health alerts are for nurses and managers, not the front desk.
     final attention = repo

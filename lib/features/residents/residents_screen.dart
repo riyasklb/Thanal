@@ -176,6 +176,23 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
                   onAction: store.load,
                 ),
               )
+            else if (store.items.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyState(
+                  icon: Icons.groups_outlined,
+                  title: 'No residents yet',
+                  message: AppScope.of(context).auth.role.canAdmit
+                      ? 'Admit the first person and they will appear here for the whole team.'
+                      : 'Residents appear here once the care team admits them.',
+                  actionLabel: AppScope.of(context).auth.role.canAdmit
+                      ? 'New admission'
+                      : null,
+                  onAction: AppScope.of(context).auth.role.canAdmit
+                      ? () => AdmissionScreen.open(context)
+                      : null,
+                ),
+              )
             else ...[
               // AI alerts (health — not for the front desk)
               if (health)

@@ -358,6 +358,10 @@ class _ChangePinFormState extends State<_ChangePinForm> {
             }
             await auth.changePin(_old.text, _new.text);
             if (!context.mounted) return;
+            await AppScope.read(context)
+                .quick
+                .update(auth.current!.phone, _new.text);
+            if (!context.mounted) return;
             Navigator.pop(context);
             ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('PIN changed')));
@@ -368,7 +372,8 @@ class _ChangePinFormState extends State<_ChangePinForm> {
   }
 }
 
-/// Fingerprint unlock on/off — only shown when the phone has one set up.
+/// Sign in with fingerprint / phone lock — on or off, for this person on
+/// this phone. Turning it on checks the fingerprint, then the PIN once.
 class _FingerprintRow extends StatefulWidget {
   const _FingerprintRow();
 
@@ -381,37 +386,123 @@ class _FingerprintRowState extends State<_FingerprintRow> {
 
   Future<void> _toggle(bool on) async {
     if (_busy) return;
-    setState(() => _busy = true);
-    final lock = AppScope.read(context).lock;
+    final app = AppScope.read(context);
+    final me = app.auth.current;
+    if (me == null) return;
     final messenger = ScaffoldMessenger.of(context);
-    final err = await lock.setEnabled(on);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    messenger.showSnackBar(SnackBar(
-        content: Text(err ??
-            (on
-                ? 'Quick unlock is on.'
-                : 'Quick unlock is off. Your Thanal PIN still works.'))));
+    void say(String m) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m)));
+
+    setState(() => _busy = true);
+    try {
+      if (!on) {
+        await app.quick.forget(me.phone);
+        say('Turned off. Sign in with your PIN.');
+        return;
+      }
+      final err = await app.quick.confirmOwner();
+      if (err != null) {
+        say(err);
+        return;
+      }
+      if (!mounted) return;
+      final pin = await _askPin(context);
+      if (pin == null) return;
+      await app.quick.remember(me.phone, pin);
+      say('Done. Next time you sign in, use your ${app.quick.methodName}.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// One-time check of the Thanal PIN before keeping it on the phone.
+  Future<String?> _askPin(BuildContext context) => showAppSheet<String>(
+        context,
+        title: 'Enter your Thanal PIN',
+        subtitle: 'Once, so the ${AppScope.read(context).quick.methodName} '
+            'can sign you in next time.',
+        builder: (sheet) => const _PinCheck(),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final quick = app.quick;
+    final fp = quick.hasBiometrics;
+    final on = quick.isOnFor(app.auth.current?.phone);
+    return SwitchRow(
+      key: const ValueKey('fingerprint-switch'),
+      title: fp ? 'Sign in with fingerprint' : 'Sign in with phone lock',
+      subtitle: !quick.available
+          ? 'Set up a fingerprint or screen lock on this phone to use this'
+          : on
+              ? 'After signing out, use your ${quick.methodName} instead of the PIN'
+              : (fp
+                  ? 'Skip typing the PIN — use your fingerprint'
+                  : 'Skip typing the PIN — use this phone’s PIN, pattern or face'),
+      value: on,
+      onChanged: _toggle,
+    );
+  }
+}
+
+class _PinCheck extends StatefulWidget {
+  const _PinCheck();
+
+  @override
+  State<_PinCheck> createState() => _PinCheckState();
+}
+
+class _PinCheckState extends State<_PinCheck> {
+  final _pin = TextEditingController();
+
+  @override
+  void dispose() {
+    _pin.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final lock = AppScope.of(context).lock;
-    final fp = lock.hasBiometrics;
-    return SwitchRow(
-      key: const ValueKey('fingerprint-switch'),
-      title: fp ? 'Fingerprint unlock' : 'Unlock with phone lock',
-      subtitle: !lock.available
-          ? 'Set up a fingerprint or screen lock on this phone to use this'
-          : lock.enabled
-              ? (fp
-                  ? 'Asks for your fingerprint when Thanal opens'
-                  : 'Asks for your phone’s PIN, pattern or face when Thanal opens')
-              : (fp
-                  ? 'Open Thanal with your fingerprint — quicker than the PIN'
-                  : 'No fingerprint on this phone — use its PIN, pattern or face instead'),
-      value: lock.enabled,
-      onChanged: _toggle,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const ValueKey('pin-check'),
+          controller: _pin,
+          autofocus: true,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(6),
+          ],
+          style: const TextStyle(letterSpacing: 8, fontSize: 20),
+          decoration: InputDecoration(
+            hintText: '6-digit PIN',
+            filled: true,
+            fillColor: AppColors.surface,
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderSide: const BorderSide(color: AppColors.hairline)),
+            enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderSide: const BorderSide(color: AppColors.hairline)),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        AsyncButton(
+          label: 'Turn on',
+          icon: Icons.check_rounded,
+          onPressed: () async {
+            final pin = _pin.text;
+            if (pin.length != 6) throw 'Enter your 6-digit PIN.';
+            await AppScope.read(context).auth.checkPin(pin);
+            if (context.mounted) Navigator.pop(context, pin);
+          },
+        ),
+      ],
     );
   }
 }

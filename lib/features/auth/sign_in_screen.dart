@@ -52,6 +52,39 @@ class _SignInScreenState extends State<SignInScreen> {
       _error = null;
       _step = _Step.secret;
     });
+    if (AppScope.read(context).quick.isOnFor(_number)) _quick();
+  }
+
+  /// Fingerprint / phone lock instead of typing the PIN.
+  Future<void> _quick() async {
+    if (_busy) return;
+    final app = AppScope.read(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final (pin, problem) = await app.quick.pinFor(_number);
+    if (!mounted) return;
+    if (pin == null) {
+      setState(() {
+        _busy = false;
+        _error = problem;
+      });
+      return;
+    }
+    try {
+      await app.auth.signIn(_number, pin);
+    } catch (e) {
+      if (!mounted) return;
+      final msg = '$e';
+      if (msg.startsWith('Wrong')) {
+        // PIN was changed or reset since: forget the old copy.
+        await app.quick.forget(_number);
+        _fail('Your PIN has changed. Please type your new PIN.');
+      } else {
+        _fail(msg);
+      }
+    }
   }
 
   Future<void> _back() async {
@@ -88,6 +121,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   Future<void> _submit() async {
     final auth = AppScope.read(context).auth;
+    final quick = AppScope.read(context).quick;
     final entered = _digits;
     switch (_step) {
       case _Step.secret:
@@ -95,6 +129,7 @@ class _SignInScreenState extends State<SignInScreen> {
         try {
           // The gate swaps this page for the app, or for "choose your PIN".
           await auth.signIn(_number, entered);
+          await quick.update(_number, entered);
         } catch (e) {
           if (mounted) _fail('$e');
         }
@@ -114,7 +149,9 @@ class _SignInScreenState extends State<SignInScreen> {
         }
         setState(() => _busy = true);
         try {
+          final phone = auth.current!.phone;
           await auth.setPin(entered);
+          await quick.update(phone, entered);
         } catch (e) {
           if (mounted) _fail('$e', goTo: _Step.newPin);
         }
@@ -293,6 +330,20 @@ class _SignInScreenState extends State<SignInScreen> {
           },
         ),
         const SizedBox(height: AppSpacing.sm),
+        if (_step == _Step.secret &&
+            AppScope.of(context).quick.isOnFor(_number)) ...[
+          OutlinedButton.icon(
+            key: const ValueKey('sign-in-quick'),
+            onPressed: _busy ? null : _quick,
+            icon: Icon(AppScope.of(context).quick.hasBiometrics
+                ? Icons.fingerprint_rounded
+                : Icons.phonelink_lock_rounded),
+            label: Text(AppScope.of(context).quick.hasBiometrics
+                ? 'Use fingerprint'
+                : 'Use phone lock'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         if (_step == _Step.secret)
           Text('Forgot your PIN? Ask your manager to reset it.',
               textAlign: TextAlign.center, style: text.bodySmall),

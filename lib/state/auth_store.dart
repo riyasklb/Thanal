@@ -22,10 +22,6 @@ class AuthStore extends ChangeNotifier {
   /// False until the saved session has been checked.
   bool ready = false;
 
-  /// True when the app opened with a saved session (so the fingerprint
-  /// lock applies), false right after typing a PIN.
-  bool restored = false;
-
   /// Signed in with a one-time code: must choose a PIN before going on.
   bool get needsPin => current?.mustSetPin ?? false;
 
@@ -45,7 +41,6 @@ class AuthStore extends ChangeNotifier {
           await api.signOut();
         } else {
           current = a;
-          restored = true;
         }
       }
     } catch (_) {
@@ -68,7 +63,6 @@ class AuthStore extends ChangeNotifier {
 
   /// [secret] is the PIN, or the one-time code the first time.
   Future<void> signIn(String phone, String secret) async {
-    restored = false;
     current = await api.signIn(phone, secret);
     notifyListeners();
     _afterSignIn();

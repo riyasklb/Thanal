@@ -3,13 +3,13 @@ import 'package:flutter/widgets.dart';
 import '../data/admission_draft.dart';
 import '../data/care_repository.dart';
 import '../data/models.dart';
-import 'app_lock.dart';
+import 'quick_sign_in.dart';
 import 'auth_store.dart';
 import 'guests_store.dart';
 import 'residents_store.dart';
 import 'staff_store.dart';
 
-/// App-wide state: residents (via [ResidentsStore] over the dummy API),
+/// App-wide state: residents (via [ResidentsStore] over Supabase),
 /// the admission draft, and the house repository.
 class AppState extends ChangeNotifier {
   AppState(
@@ -18,23 +18,23 @@ class AppState extends ChangeNotifier {
       GuestsStore? guests,
       StaffStore? staff,
       AuthStore? auth,
-      AppLock? lock})
+      QuickSignIn? quick})
       : repository = repository ?? CareRepository(),
         store = store ?? ResidentsStore(),
         guests = guests ?? GuestsStore(),
         staff = staff ?? StaffStore(),
         auth = auth ?? AuthStore(),
-        lock = lock ?? AppLock() {
+        quick = quick ?? QuickSignIn() {
     this.store.addListener(notifyListeners);
     this.guests.addListener(notifyListeners);
     this.staff.addListener(notifyListeners);
     this.auth.addListener(notifyListeners);
-    this.lock.addListener(notifyListeners);
+    this.quick.addListener(notifyListeners);
+    this.quick.refresh();
     // Every change is stamped with who made it.
     this.store.audit = this.auth.log;
     this.guests.audit = this.auth.log;
     this.staff.audit = this.auth.log;
-    this.store.load();
     // The staff list lives in Supabase: load it once someone is signed in.
     this.auth.addListener(_onAuth);
     this.auth.start(this.staff);
@@ -47,14 +47,13 @@ class AppState extends ChangeNotifier {
     final id = me == null || me.mustSetPin ? null : me.id;
     if (id == _signedIn) return;
     _signedIn = id;
-    // Opening the app with a saved session asks for the fingerprint;
-    // having just typed the PIN doesn't.
-    lock.attach(id, lockNow: auth.restored);
     if (id == null) {
       staff.clear();
       guests.stop();
+      store.stop();
     } else {
       guests.start();
+      store.start();
       // Logins show staff photos, so refresh them once the list is in.
       staff.load().then((_) {
         if (auth.role.managesLogins) auth.loadAccounts().catchError((_) {});
@@ -65,8 +64,8 @@ class AppState extends ChangeNotifier {
   /// Who is signed in, and what their role allows.
   final AuthStore auth;
 
-  /// Fingerprint unlock for this phone.
-  final AppLock lock;
+  /// Sign in with fingerprint / phone lock instead of typing the PIN.
+  final QuickSignIn quick;
 
   final CareRepository repository;
   final ResidentsStore store;
@@ -103,9 +102,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> admit(Resident resident) async {
+  /// Saves the admission and returns the resident with their register
+  /// number from the database.
+  Future<Resident> admit(Resident resident) async {
+    final saved = await store.admit(resident);
     admissionDraft = null;
-    await store.admit(resident);
+    return saved;
   }
 
   @override
@@ -116,8 +118,8 @@ class AppState extends ChangeNotifier {
     auth.removeListener(notifyListeners);
     auth.removeListener(_onAuth);
     auth.dispose();
-    lock.removeListener(notifyListeners);
-    lock.dispose();
+    quick.removeListener(notifyListeners);
+    quick.dispose();
     store.dispose();
     guests.dispose();
     staff.dispose();

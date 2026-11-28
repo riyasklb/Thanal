@@ -34,8 +34,7 @@ class _ThanalAppState extends State<ThanalApp> {
           state: _state,
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
-            // Fingerprint lock sits above every page.
-            child: LockLayer(child: child!),
+            child: child!,
           ),
         ),
         home: const AuthGate(),

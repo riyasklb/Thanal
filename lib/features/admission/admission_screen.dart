@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/media/attachments.dart';
+import '../../data/api/residents_api.dart' show PartialSave;
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/utils/formatters.dart';
@@ -192,7 +193,7 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
     ];
 
     final resident = Resident(
-      id: _app.nextResidentId(type),
+      id: 'NEW', // the database gives the register number
       fullName: d.displayName,
       // Usually only an age is known at the gate — store an estimated DOB.
       dateOfBirth: DateTime(now.year - age, now.month, now.day),
@@ -280,8 +281,13 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
       ],
     );
     final steps = _nextSteps();
+    Resident saved;
+    String? warning;
     try {
-      await _app.admit(resident);
+      saved = await _app.admit(resident);
+    } on PartialSave catch (e) {
+      saved = e.resident;
+      warning = e.message;
     } catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
@@ -292,10 +298,14 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
     if (!mounted) return;
     _app.saveDraft(null);
     HapticFeedback.mediumImpact();
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
       builder: (_) =>
-          AdmissionSuccessScreen(resident: resident, nextSteps: steps),
+          AdmissionSuccessScreen(resident: saved, nextSteps: steps),
     ));
+    if (warning != null) {
+      messenger.showSnackBar(SnackBar(content: Text(warning)));
+    }
   }
 
   Future<void> _close() async {

@@ -221,13 +221,72 @@ Future<void> openAttachment(BuildContext context, Attachment a) async {
     ));
     return;
   }
-  final result = await OpenFilex.open(a.path);
+  var path = a.path;
+  if (_isWeb(path)) {
+    // Stored online: bring it to the phone first, then open.
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(SnackBar(
+        content: Text('Opening ${a.name}…'),
+        duration: const Duration(seconds: 20)));
+    try {
+      path = await _download(a);
+    } catch (_) {
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(
+          content: Text('Couldn’t download ${a.name}. Check the internet.')));
+      return;
+    }
+    messenger.hideCurrentSnackBar();
+  }
+  final result = await OpenFilex.open(path);
   if (result.type != ResultType.done && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(result.type == ResultType.noAppToOpen
             ? 'No app on this phone can open ${a.name}.'
             : 'Couldn’t open ${a.name}.')));
   }
+}
+
+bool _isWeb(String path) =>
+    path.startsWith('https://') || path.startsWith('http://');
+
+/// Downloads a stored file into the phone's cache (once) and returns its path.
+Future<String> _download(Attachment a) async {
+  final dir = await getTemporaryDirectory();
+  final safe = a.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+  final file = File('${dir.path}/doc-${a.id}-$safe');
+  if (await file.exists() && await file.length() > 0) return file.path;
+  final client = HttpClient();
+  try {
+    final req = await client.getUrl(Uri.parse(a.path));
+    final res = await req.close();
+    if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
+    final sink = file.openWrite();
+    await res.pipe(sink);
+    return file.path;
+  } finally {
+    client.close();
+  }
+}
+
+/// The picture for a photo attachment, whether on the phone or online.
+Widget _attachmentImage(Attachment a,
+    {BoxFit? fit, int? cacheWidth, ImageErrorWidgetBuilder? errorBuilder}) {
+  if (_isWeb(a.path)) {
+    return Image.network(a.path,
+        fit: fit,
+        cacheWidth: cacheWidth,
+        errorBuilder: errorBuilder,
+        loadingBuilder: (_, child, progress) => progress == null
+            ? child
+            : const Center(
+                child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2))));
+  }
+  return Image.file(File(a.path),
+      fit: fit, cacheWidth: cacheWidth, errorBuilder: errorBuilder);
 }
 
 class _PhotoViewer extends StatelessWidget {
@@ -248,7 +307,7 @@ class _PhotoViewer extends StatelessWidget {
       body: Center(
         child: InteractiveViewer(
           maxScale: 5,
-          child: Image.file(File(attachment.path)),
+          child: _attachmentImage(attachment),
         ),
       ),
     );
@@ -275,8 +334,8 @@ class AttachmentThumb extends StatelessWidget {
     final a = attachment;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final Widget inner = switch (a.kind) {
-      AttachmentKind.photo => Image.file(
-          File(a.path),
+      AttachmentKind.photo => _attachmentImage(
+          a,
           fit: BoxFit.cover,
           cacheWidth: (size * dpr).round(),
           errorBuilder: (_, _, _) => _iconTile(a),

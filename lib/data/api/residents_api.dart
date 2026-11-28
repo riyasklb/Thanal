@@ -1,8 +1,10 @@
-import 'dart:math';
+import 'dart:io';
+
+import 'package:flutter/material.dart' show TimeOfDay;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models.dart';
-import 'alert_engine.dart';
-import 'seed.dart';
+import 'seed.dart' show Seed;
 
 class ApiException implements Exception {
   ApiException(this.message);
@@ -13,116 +15,480 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// Dummy REST-style backend for residents, held in memory.
+/// Residents on Supabase: profiles, admissions, family visits, approved
+/// visitors, conditions, vitals, care notes and documents.
 ///
-/// Every call is async with realistic latency and enforces the same rules a
-/// real server would (e.g. children may only meet approved visitors). Swap
-/// this class for an HTTP/Supabase client later — the store and screens
-/// depend only on these method signatures.
+/// The database decides who sees what: front office gets who the resident is
+/// and their visitors; the care team (super admin, manager, nurse) also
+/// gets health, notes and documents. Safeguarding rules (one visitor at a
+/// time; children meet approved visitors only) are enforced there too.
+///
+/// `Resident.id` is the register number (GB-E-0001); the database row id
+/// is kept here for writes.
 class ResidentsApi {
-  ResidentsApi({DateTime? now}) {
-    final t = now ?? DateTime.now();
-    for (final r in Seed.residents(t)) {
-      _db[r.id] = r;
+  ResidentsApi({SupabaseClient? client}) : _client = client;
+
+  SupabaseClient? _client;
+  SupabaseClient get _db => _client ??= Supabase.instance.client;
+
+  static const _photos = 'resident-photos';
+  static const _docs = 'resident-documents';
+  static const _linkSeconds = 60 * 60 * 24 * 7;
+
+  static const _select = '*, resident_care(*), resident_conditions(*), '
+      'resident_vitals(*), resident_notes(*), resident_documents(*), '
+      'approved_visitors(*), resident_visits(*)';
+
+  /// register number → database id.
+  final _uuid = <String, String>{};
+
+  /// attachment id → path in the documents bucket.
+  final _docPaths = <String, String>{};
+
+  String _rid(String registerNo) =>
+      _uuid[registerNo] ?? (throw ApiException('Resident $registerNo not found'));
+
+  // ------------------------------------------------------------- Mapping
+
+  static String _snake(String camel) => camel.replaceAllMapped(
+      RegExp('[A-Z]'), (m) => '_${m[0]!.toLowerCase()}');
+
+  static T _enum<T extends Enum>(List<T> values, Object? key, T fallback) =>
+      values.where((v) => _snake(v.name) == key).firstOrNull ?? fallback;
+
+  static DateTime _time(Object? v, [DateTime? fallback]) => v == null
+      ? (fallback ?? DateTime.now())
+      : DateTime.parse(v as String).toLocal();
+
+  static DateTime _date(Object? v) =>
+      v == null ? DateTime.now() : DateTime.parse(v as String);
+
+  static String _day(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  static List<Map<String, dynamic>> _rows(Object? v) => [
+        for (final x in (v as List? ?? const []))
+          if (x is Map<String, dynamic>) x
+      ];
+
+  Resident _resident(Map<String, dynamic> r, Map<String, String> links) {
+    final reg = r['register_no'] as String;
+    _uuid[reg] = r['id'] as String;
+    final care = r['resident_care'] is Map<String, dynamic>
+        ? r['resident_care'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final type = _enum(CareType.values, r['care_type'], CareType.elders);
+    final name = r['full_name'] as String;
+    final legal = care['legal'] is Map ? care['legal'] as Map : null;
+
+    final docs = _rows(r['resident_documents'])
+      ..sort((a, b) => _time(a['added_at']).compareTo(_time(b['added_at'])));
+    for (final d in docs) {
+      _docPaths[d['id'] as String] = d['storage_path'] as String;
     }
+
+    return Resident(
+      id: reg,
+      fullName: name,
+      dateOfBirth: _date(r['date_of_birth']),
+      dobApproximate: r['dob_approximate'] as bool? ?? false,
+      gender: r['gender'] as String? ?? '',
+      careType: type,
+      room: r['room'] as String? ?? '',
+      admittedOn: _time(r['admitted_on']),
+      status: _enum(ResidentStatus.values, r['status'], ResidentStatus.present),
+      mobility: _enum(Mobility.values, care['mobility'], Mobility.independent),
+      bloodGroup: care['blood_group'] as String? ?? '',
+      diet: care['diet'] as String? ?? '',
+      caseWorker: r['case_worker'] as String? ?? '',
+      photoUrl: links['photo:${r['photo_path']}'] ?? Seed.avatar(name, type),
+      nativePlace: r['native_place'] as String? ?? '',
+      language: r['language'] as String? ?? 'Malayalam',
+      allergies: [for (final a in (care['allergies'] as List? ?? const [])) '$a'],
+      belongings: [for (final b in (care['belongings'] as List? ?? const [])) '$b'],
+      medications: [
+        for (final m in (care['medications'] as List? ?? const []))
+          if (m is Map)
+            Medication(
+              name: '${m['name'] ?? ''}',
+              dose: '${m['dose'] ?? ''}',
+              time: TimeOfDay(
+                  hour: (m['hour'] as num?)?.toInt() ?? 8,
+                  minute: (m['minute'] as num?)?.toInt() ?? 0),
+              purpose: m['purpose'] as String?,
+            ),
+      ],
+      goals: [
+        for (final g in (care['goals'] as List? ?? const []))
+          if (g is Map)
+            CareGoal(
+                title: '${g['title'] ?? ''}',
+                progress: ((g['progress'] as num?) ?? 0).toDouble()),
+      ],
+      legal: legal == null
+          ? null
+          : LegalInfo(
+              authority: '${legal['authority'] ?? ''}',
+              caseNumber: '${legal['case_number'] ?? ''}',
+              status: '${legal['status'] ?? ''}',
+              nextHearing: legal['next_hearing'] == null
+                  ? DateTime.now().add(const Duration(days: 14))
+                  : DateTime.parse('${legal['next_hearing']}'),
+              guardian: legal['guardian'] as String?,
+            ),
+      conditions: [
+        for (final c in _rows(r['resident_conditions']))
+          MedicalCondition(
+            id: c['id'] as String,
+            name: c['name'] as String,
+            severity: _enum(ConditionSeverity.values, c['severity'],
+                ConditionSeverity.moderate),
+            since: _date(c['since']),
+            notes: c['notes'] as String? ?? '',
+            active: c['active'] as bool? ?? true,
+          ),
+      ],
+      vitalsHistory: [
+        for (final v in _rows(r['resident_vitals']))
+          Vitals(
+            takenAt: _time(v['taken_at']),
+            systolic: v['systolic'] as int?,
+            diastolic: v['diastolic'] as int?,
+            sugar: v['sugar'] as int?,
+            pulse: v['pulse'] as int?,
+            spo2: v['spo2'] as int?,
+            weight: (v['weight'] as num?)?.toDouble(),
+            takenBy: v['taken_by'] as String? ?? '',
+          ),
+      ]..sort((a, b) => a.takenAt.compareTo(b.takenAt)),
+      approvedVisitors: [
+        for (final v in _rows(r['approved_visitors']))
+          ApprovedVisitor(
+            id: v['id'] as String,
+            name: v['name'] as String,
+            relation: v['relation'] as String? ?? '',
+            phoneLast4: v['phone_last4'] as String? ?? '',
+            idProof: _enum(IdProof.values, v['id_proof'], IdProof.none),
+            idLast4: v['id_last4'] as String? ?? '',
+            approvedOn: _time(v['approved_on']),
+            isGuardian: v['is_guardian'] as bool? ?? false,
+          ),
+      ],
+      visits: [
+        for (final v in _rows(r['resident_visits']))
+          Visit(
+            id: v['id'] as String,
+            residentId: reg,
+            visitorName: v['visitor_name'] as String,
+            relation: v['relation'] as String? ?? '',
+            purpose: _enum(VisitPurpose.values, v['purpose'], VisitPurpose.family),
+            checkIn: _time(v['check_in']),
+            checkOut: v['check_out'] == null ? null : _time(v['check_out']),
+            notes: v['notes'] as String? ?? '',
+          ),
+      ]..sort((a, b) => b.checkIn.compareTo(a.checkIn)),
+      timeline: [
+        for (final n in _rows(r['resident_notes']))
+          ActivityItem(
+            kind: _enum(ActivityKind.values, n['kind'], ActivityKind.note),
+            title: n['title'] as String,
+            detail: n['detail'] as String? ?? '',
+            at: _time(n['at']),
+          ),
+      ]..sort((a, b) => b.at.compareTo(a.at)),
+      attachments: [
+        for (final d in docs)
+          Attachment(
+            id: d['id'] as String,
+            category: d['category'] as String? ?? '',
+            kind: _enum(AttachmentKind.values, d['kind'], AttachmentKind.document),
+            // A link that works for a week; reloaded with the list.
+            path: links['doc:${d['storage_path']}'] ?? '',
+            name: d['name'] as String? ?? '',
+            addedAt: _time(d['added_at']),
+            sizeBytes: (d['size_bytes'] as num?)?.toInt() ?? 0,
+          ),
+      ],
+    );
   }
 
-  final _db = <String, Resident>{};
-  final _rand = Random(7);
-  int _seq = 1000;
+  /// Signed links for every photo and document in [rows].
+  Future<Map<String, String>> _links(List<Map<String, dynamic>> rows) async {
+    final photos = <String>{};
+    final docs = <String>{};
+    for (final r in rows) {
+      final p = r['photo_path'];
+      if (p is String) photos.add(p);
+      for (final d in _rows(r['resident_documents'])) {
+        docs.add(d['storage_path'] as String);
+      }
+    }
+    final out = <String, String>{};
+    Future<void> sign(String bucket, Set<String> paths, String tag) async {
+      if (paths.isEmpty) return;
+      try {
+        final res = await _db.storage
+            .from(bucket)
+            .createSignedUrlsResult(paths.toList(), _linkSeconds);
+        for (final s in res.whereType<SignedUrlSuccess>()) {
+          out['$tag:${s.path}'] = s.signedUrl;
+        }
+      } catch (_) {
+        // Missing pictures are better than a missing list.
+      }
+    }
 
-  Future<void> _latency([int base = 350]) =>
-      Future<void>.delayed(Duration(milliseconds: base + _rand.nextInt(300)));
+    await Future.wait([
+      sign(_photos, photos, 'photo'),
+      sign(_docs, docs, 'doc'),
+    ]);
+    return out;
+  }
 
-  String _id(String prefix) => '$prefix-${_seq++}';
+  // ------------------------------------------------------------- Errors
 
-  Resident _get(String id) {
-    final r = _db[id];
-    if (r == null) throw ApiException('Resident $id not found');
-    return r;
+  Never _fail(Object e, String fallback) {
+    if (e is ApiException) throw e;
+    final s = e.toString();
+    if (s.contains('SocketException') ||
+        s.contains('ClientException') ||
+        s.contains('Failed host lookup') ||
+        s.contains('TimeoutException')) {
+      throw ApiException(
+          'Can’t reach the server. Check the internet and try again.');
+    }
+    if (e is PostgrestException) {
+      // Our own safeguarding messages are written for people already.
+      if (e.code == 'P0001') throw ApiException(e.message);
+      if (e.code == '42501') {
+        throw ApiException('Your role can’t make this change.');
+      }
+      if (e.code == '23514') {
+        throw ApiException('Please check the values entered.');
+      }
+    }
+    if (e is StorageException) {
+      throw ApiException(
+          'Saved, but a file couldn’t be uploaded. Try adding it again.');
+    }
+    throw ApiException(fallback);
   }
 
   // ----------------------------------------------------------------- Reads
 
-  /// GET /residents
   Future<List<Resident>> listResidents() async {
-    await _latency(500);
-    return _db.values.toList();
+    try {
+      final rows = _rows(await _db
+          .from('residents')
+          .select(_select)
+          .order('full_name'));
+      final links = await _links(rows);
+      return [for (final r in rows) _resident(r, links)];
+    } catch (e) {
+      _fail(e, 'Couldn’t load the residents.');
+    }
   }
 
-  /// GET /residents/:id
-  Future<Resident> getResident(String id) async {
-    await _latency(250);
-    return _get(id);
+  Future<Resident> getResident(String registerNo) => _fetch(_rid(registerNo));
+
+  Future<Resident> _fetch(String uuid) async {
+    try {
+      final row =
+          await _db.from('residents').select(_select).eq('id', uuid).single();
+      final links = await _links([row]);
+      return _resident(row, links);
+    } catch (e) {
+      _fail(e, 'Couldn’t load this resident.');
+    }
   }
 
-  /// POST /alerts/analyse — runs the alerts service over every resident.
-  Future<List<AiAlert>> analyse() async {
-    await _latency(900);
-    final now = DateTime.now();
-    return [for (final r in _db.values) ...AlertEngine.analyse(r, now)]
-      ..sort((a, b) => a.severity.rank.compareTo(b.severity.rank));
+  // ---------------------------------------------------------------- Files
+
+  static String _ext(String path) {
+    final dot = path.lastIndexOf('.');
+    return dot < 0 ? 'bin' : path.substring(dot + 1).toLowerCase();
+  }
+
+  static String _type(String ext) => switch (ext) {
+        'jpg' || 'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        'heic' => 'image/heic',
+        'pdf' => 'application/pdf',
+        'mp4' => 'video/mp4',
+        'mov' => 'video/quicktime',
+        'doc' => 'application/msword',
+        'docx' =>
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        _ => 'application/octet-stream',
+      };
+
+  Future<void> _uploadPhoto(String uuid, String local) async {
+    final ext = _ext(local);
+    final path = '$uuid/photo-${DateTime.now().millisecondsSinceEpoch}.$ext';
+    await _db.storage.from(_photos).upload(path, File(local),
+        fileOptions: FileOptions(contentType: _type(ext), upsert: true));
+    await _db.from('residents').update({'photo_path': path}).eq('id', uuid);
+  }
+
+  Future<void> _uploadDocs(String uuid, List<Attachment> files) async {
+    final rows = <Map<String, dynamic>>[];
+    for (final (i, f) in files.indexed) {
+      if (!f.path.startsWith('/')) continue; // already uploaded
+      final ext = _ext(f.path);
+      final path = '$uuid/${DateTime.now().millisecondsSinceEpoch}-$i.$ext';
+      await _db.storage.from(_docs).upload(path, File(f.path),
+          fileOptions: FileOptions(contentType: _type(ext)));
+      rows.add({
+        'resident_id': uuid,
+        'category': f.category,
+        'kind': f.kind.name,
+        'storage_path': path,
+        'name': f.name,
+        'size_bytes': f.sizeBytes,
+        'added_at': f.addedAt.toUtc().toIso8601String(),
+      });
+    }
+    if (rows.isNotEmpty) await _db.from('resident_documents').insert(rows);
   }
 
   // ---------------------------------------------------------------- Writes
 
-  /// POST /residents
+  /// Admission: the whole record at once, then photo and papers.
+  /// Returns the saved resident with their new register number.
   Future<Resident> admit(Resident r) async {
-    await _latency();
-    _db[r.id] = r;
-    return r;
+    String uuid;
+    try {
+      final res = await _db.rpc('admit_resident', params: {
+        'p': {
+          'full_name': r.fullName.trim(),
+          'date_of_birth': _day(r.dateOfBirth),
+          'dob_approximate': r.dobApproximate,
+          'gender': r.gender,
+          'care_type': _snake(r.careType.name),
+          'room': r.room,
+          'admitted_on': r.admittedOn.toUtc().toIso8601String(),
+          'status': r.status.name,
+          'native_place': r.nativePlace,
+          'language': r.language,
+          'case_worker': r.caseWorker,
+          'mobility': r.mobility.name,
+          'blood_group': r.bloodGroup,
+          'diet': r.diet,
+          'allergies': r.allergies,
+          'belongings': r.belongings,
+          'medications': [
+            for (final m in r.medications)
+              {
+                'name': m.name,
+                'dose': m.dose,
+                'hour': m.time.hour,
+                'minute': m.time.minute,
+                'purpose': m.purpose,
+              }
+          ],
+          'goals': [
+            for (final g in r.goals) {'title': g.title, 'progress': g.progress}
+          ],
+          'legal': r.legal == null
+              ? null
+              : {
+                  'authority': r.legal!.authority,
+                  'case_number': r.legal!.caseNumber,
+                  'status': r.legal!.status,
+                  'next_hearing': _day(r.legal!.nextHearing),
+                  'guardian': r.legal!.guardian,
+                },
+          'conditions': [
+            for (final c in r.conditions)
+              {'name': c.name, 'severity': c.severity.name, 'notes': c.notes}
+          ],
+          'approved_visitors': [
+            for (final v in r.approvedVisitors)
+              {
+                'name': v.name,
+                'relation': v.relation,
+                'phone_last4': RegExp(r'^\d{0,4}$').hasMatch(v.phoneLast4)
+                    ? v.phoneLast4
+                    : '',
+                'is_guardian': v.isGuardian,
+              }
+          ],
+          'timeline': [
+            for (final t in r.timeline)
+              {
+                'kind': t.kind.name,
+                'title': t.title,
+                'detail': t.detail,
+                'at': t.at.toUtc().toIso8601String(),
+              }
+          ],
+        },
+      });
+      uuid = (res as Map)['id'] as String;
+    } catch (e) {
+      _fail(e, 'Couldn’t admit. Please try again.');
+    }
+    // Photo and papers after the record exists. If one fails, the
+    // admission still stands and the message says what to redo.
+    try {
+      final photo = r.photoUrl;
+      if (photo != null && photo.startsWith('/')) {
+        await _uploadPhoto(uuid, photo);
+      }
+      await _uploadDocs(uuid, r.attachments);
+    } catch (e) {
+      final saved = await _fetch(uuid);
+      throw PartialSave(saved,
+          'Admitted as ${saved.id}, but some photos or papers didn’t upload. Add them again from the profile.');
+    }
+    return _fetch(uuid);
   }
 
-  /// POST /residents/:id/visits
   Future<Resident> checkIn(
-    String residentId, {
+    String registerNo, {
     required String visitorName,
     required String relation,
     required VisitPurpose purpose,
     String notes = '',
   }) async {
-    await _latency();
-    final r = _get(residentId);
-    if (r.activeVisit != null) {
-      throw ApiException(
-          '${r.firstName} already has a visitor (${r.activeVisit!.visitorName}). Check them out first.');
+    final uuid = _rid(registerNo);
+    try {
+      await _db.from('resident_visits').insert({
+        'resident_id': uuid,
+        'visitor_name': visitorName.trim(),
+        'relation': relation.trim(),
+        'purpose': purpose.name,
+        'notes': notes.trim(),
+      });
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') {
+        throw ApiException(
+            'Someone is already visiting. Check them out first.');
+      }
+      _fail(e, 'Couldn’t check the visitor in.');
+    } catch (e) {
+      _fail(e, 'Couldn’t check the visitor in.');
     }
-    final approved = r.approvedVisitors
-        .any((v) => v.name.toLowerCase() == visitorName.toLowerCase());
-    if (r.isMinor && !approved && purpose != VisitPurpose.official) {
-      throw ApiException(
-          'Children can only meet approved visitors. Add ${visitorName.isEmpty ? 'the visitor' : visitorName} to the approved list first.');
-    }
-    final visit = Visit(
-      id: _id('V'),
-      residentId: residentId,
-      visitorName: visitorName,
-      relation: relation,
-      purpose: purpose,
-      checkIn: DateTime.now(),
-      notes: notes,
-    );
-    return _db[residentId] = r.copyWith(visits: [visit, ...r.visits]);
+    return _fetch(uuid);
   }
 
-  /// PATCH /residents/:id/visits/:visitId
-  Future<Resident> checkOut(String residentId, String visitId,
+  Future<Resident> checkOut(String registerNo, String visitId,
       {String notes = ''}) async {
-    await _latency();
-    final r = _get(residentId);
-    return _db[residentId] = r.copyWith(visits: [
-      for (final v in r.visits)
-        v.id == visitId
-            ? v.copyWith(
-                checkOut: DateTime.now(),
-                notes: notes.isEmpty ? v.notes : notes)
-            : v,
-    ]);
+    final uuid = _rid(registerNo);
+    try {
+      await _db.from('resident_visits').update({
+        'check_out': DateTime.now().toUtc().toIso8601String(),
+        if (notes.trim().isNotEmpty) 'notes': notes.trim(),
+      }).eq('id', visitId);
+    } catch (e) {
+      _fail(e, 'Couldn’t check the visitor out.');
+    }
+    return _fetch(uuid);
   }
 
-  /// POST /residents/:id/approved-visitors
   Future<Resident> addApprovedVisitor(
-    String residentId, {
+    String registerNo, {
     required String name,
     required String relation,
     required String phone,
@@ -130,108 +496,177 @@ class ResidentsApi {
     String idNumber = '',
     bool isGuardian = false,
   }) async {
-    await _latency();
-    final r = _get(residentId);
-    if (phone.replaceAll(RegExp(r'\D'), '').length < 10) {
+    final uuid = _rid(registerNo);
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 10) {
       throw ApiException('Enter a valid 10-digit phone number.');
     }
     String last4(String s) {
-      final d = s.replaceAll(RegExp(r'\D'), '');
+      final d = s.replaceAll(RegExp(r'[^0-9A-Za-z]'), '');
       return d.length <= 4 ? d : d.substring(d.length - 4);
     }
 
-    final v = ApprovedVisitor(
-      id: _id('AV'),
-      name: name.trim(),
-      relation: relation.trim(),
-      phoneLast4: last4(phone),
-      idProof: idProof,
-      idLast4: last4(idNumber),
-      approvedOn: DateTime.now(),
-      isGuardian: isGuardian,
-    );
-    return _db[residentId] =
-        r.copyWith(approvedVisitors: [...r.approvedVisitors, v]);
+    try {
+      await _db.from('approved_visitors').insert({
+        'resident_id': uuid,
+        'name': name.trim(),
+        'relation': relation.trim(),
+        'phone_last4': digits.substring(digits.length - 4),
+        'id_proof': _snake(idProof.name),
+        'id_last4': last4(idNumber),
+        'is_guardian': isGuardian,
+      });
+    } catch (e) {
+      _fail(e, 'Couldn’t add the visitor.');
+    }
+    return _fetch(uuid);
   }
 
-  /// DELETE /residents/:id/approved-visitors/:visitorId
   Future<Resident> removeApprovedVisitor(
-      String residentId, String visitorId) async {
-    await _latency();
-    final r = _get(residentId);
-    return _db[residentId] = r.copyWith(
-        approvedVisitors:
-            r.approvedVisitors.where((v) => v.id != visitorId).toList());
+      String registerNo, String visitorId) async {
+    final uuid = _rid(registerNo);
+    try {
+      await _db.from('approved_visitors').delete().eq('id', visitorId);
+    } catch (e) {
+      _fail(e, 'Couldn’t remove the visitor.');
+    }
+    return _fetch(uuid);
   }
 
-  /// PUT /residents/:id/conditions/:conditionId (creates when id is new)
-  Future<Resident> saveCondition(
-      String residentId, MedicalCondition c) async {
-    await _latency();
-    final r = _get(residentId);
-    final exists = r.conditions.any((x) => x.id == c.id);
-    return _db[residentId] = r.copyWith(
-      conditions: exists
-          ? [for (final x in r.conditions) x.id == c.id ? c : x]
-          : [...r.conditions, c],
-    );
+  static final _isUuid = RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+
+  /// New conditions get a temporary id until saved.
+  String newConditionId(String registerNo) =>
+      'new-${DateTime.now().microsecondsSinceEpoch}';
+
+  Future<Resident> saveCondition(String registerNo, MedicalCondition c) async {
+    final uuid = _rid(registerNo);
+    final row = {
+      'name': c.name.trim(),
+      'severity': c.severity.name,
+      'since': _day(c.since),
+      'notes': c.notes.trim(),
+      'active': c.active,
+    };
+    try {
+      if (_isUuid.hasMatch(c.id)) {
+        await _db.from('resident_conditions').update(row).eq('id', c.id);
+      } else {
+        await _db
+            .from('resident_conditions')
+            .insert({...row, 'resident_id': uuid});
+      }
+    } catch (e) {
+      _fail(e, 'Couldn’t save the condition.');
+    }
+    return _fetch(uuid);
   }
 
-  String newConditionId(String residentId) => _id('MC');
-
-  /// POST /residents/:id/vitals
-  Future<Resident> recordVitals(String residentId, Vitals v) async {
-    await _latency();
-    final r = _get(residentId);
+  Future<Resident> recordVitals(String registerNo, Vitals v) async {
+    final uuid = _rid(registerNo);
     if (v.systolic != null &&
         v.diastolic != null &&
         v.diastolic! >= v.systolic!) {
       throw ApiException('Diastolic must be lower than systolic.');
     }
-    return _db[residentId] =
-        r.copyWith(vitalsHistory: [...r.vitalsHistory, v]);
+    try {
+      await _db.from('resident_vitals').insert({
+        'resident_id': uuid,
+        'taken_at': v.takenAt.toUtc().toIso8601String(),
+        'systolic': v.systolic,
+        'diastolic': v.diastolic,
+        'sugar': v.sugar,
+        'pulse': v.pulse,
+        'spo2': v.spo2,
+        'weight': v.weight,
+        'taken_by': v.takenBy,
+      });
+    } catch (e) {
+      _fail(e, 'Couldn’t save the vitals.');
+    }
+    return _fetch(uuid);
   }
 
-  /// POST /residents/:id/notes
-  Future<Resident> addNote(String residentId, String text) async {
-    await _latency();
-    final r = _get(residentId);
-    return _db[residentId] = r.copyWith(timeline: [
-      ActivityItem(
-        kind: ActivityKind.note,
-        title: 'Care note',
-        detail: text.trim(),
-        at: DateTime.now(),
-      ),
-      ...r.timeline,
-    ]);
+  Future<Resident> addNote(String registerNo, String text) async {
+    final uuid = _rid(registerNo);
+    try {
+      await _db.from('resident_notes').insert({
+        'resident_id': uuid,
+        'kind': 'note',
+        'title': 'Care note',
+        'detail': text.trim(),
+      });
+    } catch (e) {
+      _fail(e, 'Couldn’t save the note.');
+    }
+    return _fetch(uuid);
   }
 
   Future<Resident> addAttachments(
-      String residentId, List<Attachment> files) async {
-    await _latency();
-    final r = _get(residentId);
-    return _db[residentId] = r.copyWith(
-      attachments: [...r.attachments, ...files],
-      timeline: [
-        ActivityItem(
-          kind: ActivityKind.note,
-          title: '${files.length} file${files.length == 1 ? '' : 's'} added',
-          detail: files.map((f) => f.category).toSet().join(', '),
-          at: DateTime.now(),
-        ),
-        ...r.timeline,
-      ],
-    );
+      String registerNo, List<Attachment> files) async {
+    final uuid = _rid(registerNo);
+    try {
+      await _uploadDocs(uuid, files);
+      await _db.from('resident_notes').insert({
+        'resident_id': uuid,
+        'kind': 'note',
+        'title': '${files.length} file${files.length == 1 ? '' : 's'} added',
+        'detail': files.map((f) => f.category).toSet().join(', '),
+      });
+    } catch (e) {
+      _fail(e, 'Couldn’t upload the files.');
+    }
+    return _fetch(uuid);
   }
 
-  Future<Resident> removeAttachment(String residentId, String attachmentId) async {
-    await _latency();
-    final r = _get(residentId);
-    return _db[residentId] = r.copyWith(
-        attachments: [
-      for (final a in r.attachments)
-        if (a.id != attachmentId) a,
-    ]);
+  Future<Resident> removeAttachment(
+      String registerNo, String attachmentId) async {
+    final uuid = _rid(registerNo);
+    final path = _docPaths[attachmentId];
+    try {
+      await _db.from('resident_documents').delete().eq('id', attachmentId);
+    } catch (e) {
+      _fail(e, 'Couldn’t remove the file.');
+    }
+    if (path != null) {
+      _db.storage.from(_docs).remove([path]).then((_) {}).catchError((_) {});
+    }
+    return _fetch(uuid);
   }
+
+  // ----------------------------------------------------------------- Live
+
+  /// Calls [onChange] when another phone admits someone, records a visit,
+  /// vitals or a note. Returns the channel to close on sign-out.
+  RealtimeChannel watch(void Function() onChange) {
+    final ch = _db.channel('residents');
+    for (final table in const [
+      'residents',
+      'resident_care',
+      'resident_conditions',
+      'resident_vitals',
+      'resident_notes',
+      'resident_documents',
+      'approved_visitors',
+      'resident_visits',
+    ]) {
+      ch.onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: table,
+        callback: (_) => onChange(),
+      );
+    }
+    return ch..subscribe();
+  }
+
+  Future<void> unwatch(RealtimeChannel ch) => _db.removeChannel(ch);
+}
+
+/// The admission was saved, but some files didn't upload.
+class PartialSave extends ApiException {
+  PartialSave(this.resident, String message) : super(message);
+
+  final Resident resident;
 }

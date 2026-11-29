@@ -8,6 +8,7 @@ import 'app.dart';
 import 'core/config/supabase_config.dart';
 import 'core/layout/breakpoints.dart';
 import 'core/network/logging_client.dart';
+import 'core/push/push_service.dart';
 import 'core/theme/app_theme.dart';
 
 Future<void> main() async {
@@ -27,6 +28,10 @@ Future<void> main() async {
     // Debug builds log every call (secrets redacted); release builds don't.
     httpClient: kDebugMode ? LoggingClient() : null,
   );
+
+  // Push notifications (Firebase Cloud Messaging). Optional: if it can't
+  // start, Thanal works as before without notifications.
+  await PushService.instance.init();
 
   runApp(const ThanalApp());
 }

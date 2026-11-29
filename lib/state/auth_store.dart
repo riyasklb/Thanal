@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent;
 
+import '../core/push/push_service.dart';
 import '../data/auth/account.dart';
 import '../data/auth/app_role.dart';
 import '../data/auth/auth_api.dart';
@@ -82,6 +83,9 @@ class AuthStore extends ChangeNotifier {
       api.changePin(current!.phone, oldPin, newPin);
 
   Future<void> signOut() async {
+    // Give this device back first, while Supabase still knows who we are,
+    // so the next person on a shared tablet doesn't get these alerts.
+    await PushService.instance.detach();
     current = null;
     accounts = const [];
     notifyListeners();
@@ -91,6 +95,9 @@ class AuthStore extends ChangeNotifier {
   /// Admins see login status on staff profiles, so keep the list handy.
   void _afterSignIn() {
     final me = current;
+    if (me != null && !me.mustSetPin) {
+      unawaited(PushService.instance.attach()); // this device gets their alerts
+    }
     if (me != null && !me.mustSetPin && me.role.managesLogins) {
       loadAccounts().catchError((_) {});
     }

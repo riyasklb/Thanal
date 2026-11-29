@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/layout/breakpoints.dart';
+import '../../core/push/push_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/floating_nav_bar.dart';
@@ -75,9 +76,32 @@ class _AppShellState extends State<AppShell> {
   BuildContext get _pushContext => _contentNav.currentContext ?? context;
 
   @override
+  void initState() {
+    super.initState();
+    PushService.instance.opened.addListener(_openPush);
+    // Thanal may have been opened by tapping a notification before the
+    // shell existed (closed app, or still on the sign-in page).
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openPush());
+  }
+
+  @override
   void dispose() {
+    PushService.instance.opened.removeListener(_openPush);
     _hero.dispose();
     super.dispose();
+  }
+
+  /// A tapped notification: open the screen it is about. On tablets it
+  /// opens inside the cream page, so the side menu stays.
+  void _openPush() {
+    final tap = PushService.instance.opened.value;
+    if (tap == null || !mounted) return;
+    PushService.instance.opened.value = null;
+    final role = AppScope.of(context).auth.role;
+    switch (tap.kind) {
+      case 'handover' when role.seesCare:
+        CareTodayScreen.open(_pushContext);
+    }
   }
 
   /// Closes screens opened on top of the tabs, one by one, the same way

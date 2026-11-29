@@ -88,7 +88,7 @@ class CareTodayScreen extends StatelessWidget {
         ('${low.length}', 'medicines low', Icons.inventory_2_outlined),
       ],
       onRound: () => MedicationRoundScreen.open(context),
-      onHandover: () => showHandoverSheet(context),
+      onHandover: handoverEnabled ? () => showHandoverSheet(context) : null,
       onBook: () => showAppointmentSheet(context),
       roundLabel: 'Start ${RoundSlot.now().label.toLowerCase()} round',
     );
@@ -241,15 +241,17 @@ class CareTodayScreen extends StatelessWidget {
                     Expanded(
                       flex: 10,
                       child: Column(children: [
-                        handoverCard,
-                        const SizedBox(height: 16),
+                        if (handoverEnabled) ...[
+                          handoverCard,
+                          const SizedBox(height: 16),
+                        ],
                         apptCard,
                       ]),
                     ),
                   ],
                 )
               : Column(children: [
-                  if (care.unseen(now) > 0) ...[
+                  if (handoverEnabled && care.unseen(now) > 0) ...[
                     handoverCard,
                     const SizedBox(height: 16),
                   ],
@@ -258,7 +260,7 @@ class CareTodayScreen extends StatelessWidget {
                   hospitalCard,
                   const SizedBox(height: 16),
                   apptCard,
-                  if (care.unseen(now) == 0) ...[
+                  if (handoverEnabled && care.unseen(now) == 0) ...[
                     const SizedBox(height: 16),
                     handoverCard,
                   ],
@@ -300,7 +302,7 @@ class _Hero extends StatelessWidget {
     required this.now,
     required this.stats,
     required this.onRound,
-    required this.onHandover,
+    this.onHandover,
     required this.onBook,
     required this.roundLabel,
   });
@@ -309,7 +311,7 @@ class _Hero extends StatelessWidget {
   final DateTime now;
   final List<(String, String, IconData)> stats;
   final VoidCallback onRound;
-  final VoidCallback onHandover;
+  final VoidCallback? onHandover;
   final VoidCallback onBook;
   final String roundLabel;
 
@@ -419,7 +421,8 @@ class _Hero extends StatelessWidget {
                 icon: const Icon(Icons.play_arrow_rounded),
                 label: Text(roundLabel),
               ),
-              _GhostButton(Icons.sync_alt_rounded, 'Handover', onHandover),
+              if (onHandover case final h?)
+                _GhostButton(Icons.sync_alt_rounded, 'Handover', h),
               _GhostButton(
                   Icons.event_available_outlined, 'Book appointment', onBook),
             ],

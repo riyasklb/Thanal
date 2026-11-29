@@ -84,8 +84,11 @@ class ResidentsStore extends ChangeNotifier {
       _all = await api.listResidents();
       _loaded = true;
       analyse();
-    } catch (e) {
+    } catch (e, st) {
       error = e;
+      // Shows in the debug console, so a failed load is never silent.
+      FlutterError.reportError(FlutterErrorDetails(
+          exception: e, stack: st, library: 'residents'));
     } finally {
       loading = false;
       notifyListeners();

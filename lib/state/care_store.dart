@@ -76,7 +76,9 @@ class CareStore extends ChangeNotifier {
         api.appointments(
             from: today.subtract(const Duration(days: 60)),
             to: today.add(const Duration(days: 120))),
-        api.handover(since: today.subtract(const Duration(days: 3))),
+        handoverEnabled
+            ? api.handover(since: today.subtract(const Duration(days: 3)))
+            : Future.value(const <HandoverNote>[]),
       ]);
       _doses
         ..clear()

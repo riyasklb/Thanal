@@ -49,7 +49,7 @@ class _Module {
 
 const _groups = <(String, List<_Module>)>[
   ('Care', [
-    _Module('Care today', 'Medicine rounds, handover, hospital, appointments',
+    _Module('Care today', 'Medicine rounds, hospital, appointments',
         Icons.medical_services_outlined, AppColors.sage, AppColors.forest,
         _Needs.health),
     _Module('Health & Medical', 'Medicines, vitals, doctor visits, vaccines',

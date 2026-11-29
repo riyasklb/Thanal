@@ -11,6 +11,7 @@ import '../../data/auth/app_role.dart';
 import '../../state/app_scope.dart';
 import '../donors/donors_screen.dart';
 import '../overview/overview_screen.dart';
+import '../../data/care/care_models.dart' show handoverEnabled;
 import '../care/care_today_screen.dart';
 import '../search/global_search_screen.dart';
 import '../home/presentation/home_screen.dart';
@@ -99,7 +100,7 @@ class _AppShellState extends State<AppShell> {
     PushService.instance.opened.value = null;
     final role = AppScope.of(context).auth.role;
     switch (tap.kind) {
-      case 'handover' when role.seesCare:
+      case 'handover' when role.seesCare && handoverEnabled:
         CareTodayScreen.open(_pushContext);
     }
   }

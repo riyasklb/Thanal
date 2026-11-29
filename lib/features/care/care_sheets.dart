@@ -1071,9 +1071,10 @@ Future<void> showResidentCareActions(BuildContext context, Resident r) {
                 'Book an appointment', 'Doctor, test, therapy',
                 () => showAppointmentSheet(context, resident: r),
                 key: const ValueKey('action-appointment')),
-            item(Icons.sync_alt_rounded, AppColors.primary,
-                'Add to shift handover', 'Tell the next shift about them',
-                () => showHandoverSheet(context, about: r)),
+            if (handoverEnabled)
+              item(Icons.sync_alt_rounded, AppColors.primary,
+                  'Add to shift handover', 'Tell the next shift about them',
+                  () => showHandoverSheet(context, about: r)),
             if (admin)
               item(Icons.logout_rounded, AppColors.textSecondary,
                   'Record leaving the home',

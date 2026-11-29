@@ -35,9 +35,14 @@ class ResidentsApi {
   static const _docs = 'resident-documents';
   static const _linkSeconds = 60 * 60 * 24 * 7;
 
+  // Links named explicitly: resident_medicines also points at
+  // resident_documents (the prescription), which would otherwise give two
+  // routes from residents to documents and the whole query fails.
   static const _select = '*, resident_care(*), resident_conditions(*), '
-      'resident_vitals(*), resident_notes(*), resident_documents(*), '
-      'approved_visitors(*), resident_visits(*), resident_medicines(*)';
+      'resident_vitals(*), resident_notes(*), '
+      'resident_documents!resident_documents_resident_id_fkey(*), '
+      'approved_visitors(*), resident_visits(*), '
+      'resident_medicines!resident_medicines_resident_id_fkey(*)';
 
   /// register number → database id.
   final _uuid = <String, String>{};

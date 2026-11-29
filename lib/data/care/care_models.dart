@@ -166,6 +166,11 @@ class CareAppointment {
       status == AppointmentStatus.planned && at.isBefore(now);
 }
 
+/// Shift handover notes. Switched off for now: the Care screen, care
+/// actions and notifications leave it out. The table and code stay, so
+/// turning this back on is all it takes.
+const bool handoverEnabled = false;
+
 /// Care shifts: morning 6–2, evening 2–10, night 10–6.
 enum Shift {
   morning('Morning', 6, 14, Icons.wb_sunny_outlined),

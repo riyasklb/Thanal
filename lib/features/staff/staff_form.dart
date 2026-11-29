@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../core/widgets/toast.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/media/attachments.dart';
@@ -391,10 +393,11 @@ class _StaffFormState extends State<_StaffForm> {
                       : await store.update(_build());
                   if (!context.mounted) return;
                   Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text(e == null
-                          ? '${saved.firstName} added to ${saved.department.short}'
-                          : 'Saved')));
+                  showToast(
+                      e == null
+                          ? '${saved.firstName} is now in ${saved.department.short}.'
+                          : '${saved.firstName}’s details are updated.',
+                      title: e == null ? 'Added to the team' : 'Saved');
                   if (e == null) StaffProfileScreen.open(context, saved.id);
                 },
         ),

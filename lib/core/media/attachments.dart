@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import '../widgets/toast.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:open_filex/open_filex.dart';
@@ -205,10 +207,7 @@ Future<List<Attachment>> pickAttachments(
 
 void _fail(BuildContext context, String message) {
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-        content: Text(message), duration: const Duration(seconds: 5)));
+  showToast(message, title: 'Couldn’t add the file', tone: ToastTone.error);
 }
 
 /// Opens an attachment: photos in an in-app viewer, everything else with
@@ -224,26 +223,25 @@ Future<void> openAttachment(BuildContext context, Attachment a) async {
   var path = a.path;
   if (_isWeb(path)) {
     // Stored online: bring it to the phone first, then open.
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.showSnackBar(SnackBar(
-        content: Text('Opening ${a.name}…'),
-        duration: const Duration(seconds: 20)));
+    final busy = showToast(a.name,
+        title: 'Opening file…', tone: ToastTone.progress);
     try {
       path = await _download(a);
     } catch (_) {
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(SnackBar(
-          content: Text('Couldn’t download ${a.name}. Check the internet.')));
+      hideToast(busy);
+      showToast('Check the internet and try again.',
+          title: 'Couldn’t download ${a.name}', tone: ToastTone.error);
       return;
     }
-    messenger.hideCurrentSnackBar();
+    hideToast(busy);
   }
   final result = await OpenFilex.open(path);
   if (result.type != ResultType.done && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(result.type == ResultType.noAppToOpen
-            ? 'No app on this phone can open ${a.name}.'
-            : 'Couldn’t open ${a.name}.')));
+    showToast(
+        result.type == ResultType.noAppToOpen
+            ? 'No app on this device can open ${a.name}.'
+            : 'Couldn’t open ${a.name}.',
+        tone: ToastTone.error);
   }
 }
 

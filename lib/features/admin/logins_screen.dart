@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/toast.dart';
+
 import '../../core/layout/readable_width.dart';
 import 'package:flutter/services.dart';
 
@@ -31,10 +33,7 @@ class _LoginsScreenState extends State<LoginsScreen> {
   void initState() {
     super.initState();
     AppScope.read(context).auth.loadAccounts().catchError((Object e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
-      }
+      if (mounted) showToast('$e', tone: ToastTone.error);
     });
   }
 
@@ -151,11 +150,11 @@ class _AccountRow extends StatelessWidget {
         key: ValueKey('login-${a.id}'),
         onTap: () {
           if (isMe) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('That’s you. Change your PIN from Profile.')));
+            showToast('Change your PIN from Profile.',
+                title: 'That’s you', tone: ToastTone.info);
           } else if (!me.role.canManage(a.role)) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('Only the Super Admin can change this login.')));
+            showToast('Only the Super Admin can change this login.',
+                tone: ToastTone.warning);
           } else {
             showLoginSheet(context, a.id);
           }
@@ -472,10 +471,7 @@ class _LoginDetailsState extends State<_LoginDetails> {
                     code: code,
                     reset: true);
               } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text('$e')));
-                }
+                if (context.mounted) showToast('$e', tone: ToastTone.error);
               }
             },
           ),

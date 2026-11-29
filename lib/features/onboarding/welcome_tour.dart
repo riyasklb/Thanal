@@ -9,6 +9,7 @@ import '../../data/auth/account.dart';
 import '../../data/care_repository.dart';
 import '../../state/app_scope.dart';
 import '../home/presentation/widgets/brand_mark.dart';
+import '../profile/my_profile_screen.dart';
 import 'role_guide.dart';
 
 /// Remembers, per person and role, that the welcome tour was seen on this
@@ -31,10 +32,30 @@ abstract final class TourMemory {
       await p.setBool(_key(a), true);
     } catch (_) {}
   }
+
+  /// "Set up your profile" is offered once per person on this device.
+  static String _setupKey(Account a) => 'thanal.profileSetup.${a.id}.v1';
+
+  static Future<bool> setupSeen(Account a) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      return p.getBool(_setupKey(a)) ?? false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> markSetupSeen(Account a) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool(_setupKey(a), true);
+    } catch (_) {}
+  }
 }
 
 /// Shows the welcome tour the first time someone opens the app with their
-/// role, then [child] (the app).
+/// role, then — once per person — "Set up your profile" if their photo or
+/// emergency contact is missing, then [child] (the app).
 class WelcomeGate extends StatefulWidget {
   const WelcomeGate({super.key, required this.account, required this.child});
 
@@ -47,12 +68,16 @@ class WelcomeGate extends StatefulWidget {
 
 class _WelcomeGateState extends State<WelcomeGate> {
   bool? _seen;
+  bool? _setupSeen;
 
   @override
   void initState() {
     super.initState();
     TourMemory.seen(widget.account).then((v) {
       if (mounted) setState(() => _seen = v);
+    });
+    TourMemory.setupSeen(widget.account).then((v) {
+      if (mounted) setState(() => _setupSeen = v);
     });
   }
 
@@ -61,17 +86,43 @@ class _WelcomeGateState extends State<WelcomeGate> {
     setState(() => _seen = true);
   }
 
+  void _setupDone() {
+    TourMemory.markSetupSeen(widget.account);
+    if (mounted) setState(() => _setupSeen = true);
+  }
+
+  static const _wait = ColoredBox(
+    key: ValueKey('tour-wait'),
+    color: AppColors.ivory,
+    child: Center(
+        child: CircularProgressIndicator(color: AppColors.forest)),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final Widget child = switch (_seen) {
-      null => const ColoredBox(
-          key: ValueKey('tour-wait'), color: AppColors.ivory),
-      false => WelcomeTour(
-          key: const ValueKey('tour'),
-          account: widget.account,
-          onDone: _done),
-      true => KeyedSubtree(key: const ValueKey('app'), child: widget.child),
-    };
+    final profile = AppScope.of(context).profile;
+    final app = KeyedSubtree(key: const ValueKey('app'), child: widget.child);
+    final Widget child;
+    if (_seen == null || _setupSeen == null) {
+      child = _wait;
+    } else if (_seen == false) {
+      child = WelcomeTour(
+          key: const ValueKey('tour'), account: widget.account, onDone: _done);
+    } else if (_setupSeen == false) {
+      if (profile.error != null && !profile.loaded) {
+        child = app; // Offline: never block the app.
+      } else if (!profile.loaded) {
+        child = _wait;
+      } else if (profile.profile.essentialsDone) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _setupDone());
+        child = app;
+      } else {
+        child = MyProfileScreen(
+            key: const ValueKey('setup'), setup: true, onDone: _setupDone);
+      }
+    } else {
+      child = app;
+    }
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 450),
       switchInCurve: Curves.easeOutCubic,

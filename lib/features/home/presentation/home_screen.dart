@@ -149,7 +149,7 @@ class _HomeContent extends StatelessWidget {
     final app = AppScope.of(context);
     final repo = app.repository;
     final me = app.auth.current;
-    final firstName = me?.firstName ?? 'there';
+    final firstName = me == null ? 'there' : app.callMe;
     final ImageProvider? photo =
         me?.photoUrl == null ? null : ThrottledNetworkImage(me!.photoUrl!);
     // House name from settings; the numbers come from the real register.

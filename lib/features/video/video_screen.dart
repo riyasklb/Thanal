@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../core/widgets/toast.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -122,9 +124,7 @@ display:flex;align-items:center;justify-content:center}iframe{border:0}</style>
     final uri = Uri.parse(url ?? widget.facebookUrl);
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Couldn’t open Facebook.')),
-      );
+      showToast('Couldn’t open Facebook.', tone: ToastTone.error);
     }
   }
 

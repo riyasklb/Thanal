@@ -47,6 +47,7 @@ class Account {
     bool? active,
     bool? mustSetPin,
     DateTime? lastSignIn,
+    String? Function()? photoUrl,
   }) =>
       Account(
         id: id,
@@ -59,7 +60,7 @@ class Account {
         createdBy: createdBy,
         createdAt: createdAt,
         lastSignIn: lastSignIn ?? this.lastSignIn,
-        photoUrl: photoUrl,
+        photoUrl: photoUrl != null ? photoUrl() : this.photoUrl,
       );
 }
 

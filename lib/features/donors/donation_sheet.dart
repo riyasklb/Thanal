@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../core/widgets/toast.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -424,12 +426,11 @@ class _DonationFormState extends State<_DonationForm> {
                   final saved = await guests.recordGift(_build(donorId));
                   if (!context.mounted) return;
                   Navigator.pop(context);
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(SnackBar(
-                        content: Text(saved.receiptNo.isEmpty
-                            ? 'Saved · ${saved.who}'
-                            : 'Saved · receipt ${saved.receiptNo}')));
+                  showToast(
+                      saved.receiptNo.isEmpty
+                          ? 'From ${saved.who}'
+                          : 'Receipt ${saved.receiptNo} · ${saved.who}',
+                      title: 'Donation recorded');
                   if (_canThank && _thank && await sendThankYou(saved)) {
                     await guests.markThanked(saved.id);
                   }

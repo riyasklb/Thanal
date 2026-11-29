@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/toast.dart';
+
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/widgets/pressable.dart';
@@ -35,14 +37,14 @@ class _AlertCardState extends State<AlertCard> {
     switch (widget.alert.kind) {
       case AlertKind.birthday:
         store.toggleCelebration(r.id);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Celebration planned for ${r.firstName} 🎉')));
+        showToast('We’ll celebrate ${r.firstName}’s birthday together 🎉',
+            title: 'Celebration planned', tone: ToastTone.celebrate);
       case AlertKind.noVisitors:
         await showCheckInSheet(context, resident: r);
       case AlertKind.allergyConflict:
         store.markReviewed(widget.alert.id);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Marked: dose held, doctor to be informed')));
+        showToast('Dose held — please inform the doctor.',
+            title: 'Marked', tone: ToastTone.warning);
       default:
         await showRecordVitalsSheet(context, r);
     }
@@ -204,16 +206,10 @@ class _AlertCardState extends State<AlertCard> {
               TextButton(
                 onPressed: () {
                   store.markReviewed(a.id);
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(SnackBar(
-                      content: Text('“${a.title}” marked reviewed'),
-                      action: SnackBarAction(
-                        label: 'Undo',
-                        textColor: AppColors.gold,
-                        onPressed: () => store.undoReviewed(a.id),
-                      ),
-                    ));
+                  showToast('“${a.title}”',
+                      title: 'Marked reviewed',
+                      actionLabel: 'Undo',
+                      onAction: () => store.undoReviewed(a.id));
                 },
                 style: TextButton.styleFrom(
                     foregroundColor: AppColors.textSecondary,

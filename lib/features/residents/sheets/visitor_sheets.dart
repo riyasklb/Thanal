@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/widgets/toast.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -12,11 +14,7 @@ import '../../../core/widgets/resident_avatar.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
 
-void _toast(BuildContext context, String msg) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(msg)));
-}
+void _toast(BuildContext context, String msg) => showToast(msg);
 
 // -------------------------------------------------------------- Check in
 

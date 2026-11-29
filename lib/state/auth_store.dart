@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent;
 import '../data/auth/account.dart';
 import '../data/auth/app_role.dart';
 import '../data/auth/auth_api.dart';
+import '../data/profile/profile_api.dart';
 import 'staff_store.dart';
 
 /// Who is signed in on this phone, and the admin tools for logins.
@@ -103,9 +104,33 @@ class AuthStore extends ChangeNotifier {
   // ---------------------------------------------------------- Admin tools
 
   Future<void> loadAccounts() async {
-    accounts = await api.list();
+    final list = await api.list();
+    // People's own profile photos, where the staff list has none.
+    final photos = await ProfileApi().photosFor(
+        list.where((a) => a.photoUrl == null).map((a) => a.id));
+    accounts = [
+      for (final a in list)
+        photos[a.id] == null ? a : a.copyWith(photoUrl: () => photos[a.id])
+    ];
     notifyListeners();
   }
+
+  /// The signed-in person changed their own photo.
+  void showMyPhoto(String? url) {
+    final me = current;
+    if (me == null || me.photoUrl == url) return;
+    // A staff-list photo wins only when they have none of their own.
+    if (url == null && me.photoUrl != null && !_ownPhoto) return;
+    _ownPhoto = url != null;
+    current = me.copyWith(photoUrl: () => url);
+    accounts = [
+      for (final a in accounts)
+        a.id == me.id ? a.copyWith(photoUrl: () => url) : a
+    ];
+    notifyListeners();
+  }
+
+  bool _ownPhoto = false;
 
   Account? accountForPhone(String phone) =>
       accounts.where((a) => a.phone == phone).firstOrNull;

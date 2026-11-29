@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/toast.dart';
+
 import '../../core/layout/readable_width.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -149,12 +151,14 @@ class _BirthdayCard extends StatelessWidget {
                 Pressable(
                   onTap: () {
                     store.toggleCelebration(r.id);
-                    ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(SnackBar(
-                          content: Text(planned
-                              ? 'Celebration cancelled'
-                              : 'Celebration planned for ${r.firstName} 🎉')));
+                    showToast(
+                        planned
+                            ? 'The celebration for ${r.firstName} is cancelled.'
+                            : 'We’ll celebrate ${r.firstName}’s birthday together 🎉',
+                        title: planned
+                            ? 'Celebration cancelled'
+                            : 'Celebration planned',
+                        tone: planned ? ToastTone.info : ToastTone.celebrate);
                   },
                   semanticLabel: planned ? 'Celebration planned' : 'Plan celebration',
                   child: AnimatedContainer(

@@ -13,11 +13,11 @@ import '../../core/widgets/icon_badge.dart';
 import '../../core/widgets/pressable.dart';
 import '../../data/auth/app_role.dart';
 import '../../state/app_scope.dart';
-import '../admin/account_parts.dart';
 import '../admin/activity_screen.dart';
 import '../admin/logins_screen.dart';
 import '../donors/donors_screen.dart';
 import '../onboarding/welcome_tour.dart';
+import '../profile/my_profile_screen.dart';
 import '../staff/staff_screen.dart';
 import '../visitors/visitors_screen.dart';
 
@@ -167,42 +167,9 @@ class MoreScreen extends StatelessWidget {
     ];
     final personPart = <Widget>[
           if (me != null)
-            Padding(
+            const Padding(
               padding: AppSpacing.pagePadding,
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  gradient: AppColors.greenGradient,
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        AccountAvatar(account: me, size: 52),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(me.name,
-                                  style: text.titleMedium
-                                      ?.copyWith(color: AppColors.ivory)),
-                              const SizedBox(height: 4),
-                              RoleChip(role, dense: true),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(role.summary,
-                        style: text.bodySmall?.copyWith(
-                            color: AppColors.ivory.withValues(alpha: 0.8))),
-                  ],
-                ),
-              ),
+              child: MyProfileCard(),
             ),
           // Quick unlock sits right under the person — easy to find.
           const Padding(
@@ -233,6 +200,8 @@ class MoreScreen extends StatelessWidget {
     ];
     final youPart = <Widget>[
           group('You', const [
+            _Module('My profile', 'Photo, contacts and emergency contact',
+                Icons.badge_outlined, AppColors.sage, AppColors.forest),
             _Module('My role & access', 'What you can do, who looks after the rest',
                 Icons.verified_user_outlined, AppColors.sand, AppColors.goldDeep),
             _Module('Change my PIN', 'Pick a new 6-digit PIN',
@@ -410,8 +379,8 @@ class _ChangePinFormState extends State<_ChangePinForm> {
                 .update(auth.current!.phone, _new.text);
             if (!context.mounted) return;
             Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('PIN changed')));
+            showToast('Use your new PIN next time you sign in.',
+                title: 'PIN changed');
           },
         ),
       ],
@@ -436,21 +405,19 @@ class _FingerprintRowState extends State<_FingerprintRow> {
     final app = AppScope.read(context);
     final me = app.auth.current;
     if (me == null) return;
-    final messenger = ScaffoldMessenger.of(context);
-    void say(String m) => messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(m)));
+    void say(String m, [ToastTone tone = ToastTone.success]) =>
+        showToast(m, tone: tone);
 
     setState(() => _busy = true);
     try {
       if (!on) {
         await app.quick.forget(me.phone);
-        say('Turned off. Sign in with your PIN.');
+        say('Turned off. Sign in with your PIN.', ToastTone.info);
         return;
       }
       final err = await app.quick.confirmOwner();
       if (err != null) {
-        say(err);
+        say(err, ToastTone.error);
         return;
       }
       if (!mounted) return;
@@ -571,6 +538,7 @@ class _ModuleRow extends StatelessWidget {
         'Staff' => StaffScreen.open(context),
         'Logins & roles' => LoginsScreen.open(context),
         'Activity log' => ActivityScreen.open(context),
+        'My profile' => MyProfileScreen.open(context),
         'My role & access' => WelcomeTour.open(context),
         'Change my PIN' => _changePin(context),
         'Sign out' => confirmSignOut(context),

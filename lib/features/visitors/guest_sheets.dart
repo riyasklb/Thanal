@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../core/widgets/toast.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -24,11 +26,8 @@ List<String> _escorts(BuildContext context) => [
       'Volunteer coordinator',
     ];
 
-void _toast(BuildContext context, String msg) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(msg)));
-}
+void _toast(BuildContext context, String msg, {String? title}) =>
+    showToast(msg, title: title);
 
 // ---------------------------------------------------------------- Chooser
 
@@ -466,8 +465,8 @@ class _GuestFormState extends State<_GuestForm> {
                     final g = await guests.book(_build(donorId));
                     if (!context.mounted) return;
                     Navigator.pop(context);
-                    _toast(context,
-                        'Booked · ${g.who} on ${Formatters.dayDate(g.expectedAt!)}, ${Formatters.time(g.expectedAt!)}');
+                    _toast(context, title: 'Visit booked',
+                        '${g.who} on ${Formatters.dayDate(g.expectedAt!)}, ${Formatters.time(g.expectedAt!)}');
                   } else {
                     final g = await guests.walkIn(_build(donorId));
                     if (!context.mounted) return;

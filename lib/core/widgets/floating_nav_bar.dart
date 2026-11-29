@@ -133,6 +133,7 @@ class _NavItem extends StatelessWidget {
       label: '${destination.label} tab',
       excludeSemantics: true,
       child: InkResponse(
+        key: ValueKey('tab-${destination.label}'),
         onTap: onTap,
         radius: 34,
         highlightColor: Colors.transparent,
@@ -194,6 +195,7 @@ class _CenterButton extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       child: Container(
+        key: const ValueKey('tab-center'),
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
           color: AppColors.card,

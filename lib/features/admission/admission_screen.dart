@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/toast.dart';
+
 import '../../core/layout/readable_width.dart';
 import 'package:flutter/services.dart';
 
@@ -139,14 +141,14 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
     if (errors.isNotEmpty) {
       HapticFeedback.heavyImpact();
       setState(() => _showErrors = true);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: Text(errors.length == 1
-              ? 'One thing is missing — it’s marked in red.'
-              : '${errors.length} things are missing — they’re marked in red.'),
-          duration: const Duration(seconds: 2),
-        ));
+      showToast(
+          errors.length == 1
+              ? 'It’s marked in red.'
+              : 'They’re marked in red.',
+          title: errors.length == 1
+              ? 'One thing is missing'
+              : '${errors.length} things are missing',
+          tone: ToastTone.warning);
       return;
     }
     if (d.step == _titles.length - 1) {
@@ -293,20 +295,19 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Could not admit: $e')));
+      showToast('$e', title: 'Couldn’t admit', tone: ToastTone.error);
       return;
     }
     if (!mounted) return;
     _app.saveDraft(null);
     HapticFeedback.mediumImpact();
-    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
       builder: (_) =>
           AdmissionSuccessScreen(resident: saved, nextSteps: steps),
     ));
     if (warning != null) {
-      messenger.showSnackBar(SnackBar(content: Text(warning)));
+      showToast(warning, title: 'Admitted — one thing to redo',
+          tone: ToastTone.warning);
     }
   }
 
@@ -319,12 +320,10 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
     final choice = await showLeaveSheet(context);
     if (!mounted || choice == null || choice == LeaveChoice.stay) return;
     _app.saveDraft(choice == LeaveChoice.save ? d : null);
-    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
     if (choice == LeaveChoice.save) {
-      messenger.showSnackBar(const SnackBar(
-        content: Text('Draft saved. Continue any time from New admission.'),
-      ));
+      showToast('Continue any time from New admission.',
+          title: 'Draft saved', tone: ToastTone.info);
     }
   }
 

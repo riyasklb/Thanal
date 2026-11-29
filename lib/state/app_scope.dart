@@ -6,6 +6,7 @@ import '../data/models.dart';
 import 'quick_sign_in.dart';
 import 'auth_store.dart';
 import 'guests_store.dart';
+import 'profile_store.dart';
 import 'residents_store.dart';
 import 'staff_store.dart';
 
@@ -18,19 +19,24 @@ class AppState extends ChangeNotifier {
       GuestsStore? guests,
       StaffStore? staff,
       AuthStore? auth,
-      QuickSignIn? quick})
+      QuickSignIn? quick,
+      ProfileStore? profile})
       : repository = repository ?? CareRepository(),
         store = store ?? ResidentsStore(),
         guests = guests ?? GuestsStore(),
         staff = staff ?? StaffStore(),
         auth = auth ?? AuthStore(),
-        quick = quick ?? QuickSignIn() {
+        quick = quick ?? QuickSignIn(),
+        profile = profile ?? ProfileStore() {
     this.store.addListener(notifyListeners);
     this.guests.addListener(notifyListeners);
     this.staff.addListener(notifyListeners);
     this.auth.addListener(notifyListeners);
     this.quick.addListener(notifyListeners);
+    this.profile.addListener(notifyListeners);
     this.quick.refresh();
+    this.profile.audit = this.auth.log;
+    this.profile.onPhoto = this.auth.showMyPhoto;
     // Every change is stamped with who made it.
     this.store.audit = this.auth.log;
     this.guests.audit = this.auth.log;
@@ -48,12 +54,14 @@ class AppState extends ChangeNotifier {
     if (id == _signedIn) return;
     _signedIn = id;
     if (id == null) {
+      profile.clear();
       staff.clear();
       guests.stop();
       store.stop();
     } else {
       guests.start();
       store.start();
+      profile.start(id);
       // Logins show staff photos, so refresh them once the list is in.
       staff.load().then((_) {
         if (auth.role.managesLogins) auth.loadAccounts().catchError((_) {});
@@ -63,6 +71,15 @@ class AppState extends ChangeNotifier {
 
   /// Who is signed in, and what their role allows.
   final AuthStore auth;
+
+  /// The signed-in person's own details (photo, emergency contact…).
+  final ProfileStore profile;
+
+  /// What to call the signed-in person: their chosen name, else first name.
+  String get callMe {
+    final chosen = profile.profile.preferredName.trim();
+    return chosen.isNotEmpty ? chosen : auth.current?.firstName ?? 'there';
+  }
 
   /// Sign in with fingerprint / phone lock instead of typing the PIN.
   final QuickSignIn quick;
@@ -120,6 +137,8 @@ class AppState extends ChangeNotifier {
     auth.dispose();
     quick.removeListener(notifyListeners);
     quick.dispose();
+    profile.removeListener(notifyListeners);
+    profile.dispose();
     store.dispose();
     guests.dispose();
     staff.dispose();

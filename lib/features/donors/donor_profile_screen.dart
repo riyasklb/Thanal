@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../core/widgets/toast.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -29,8 +31,7 @@ class DonorProfileScreen extends StatelessWidget {
     try {
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
           context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Couldn’t open that app.')));
+        showToast('Couldn’t open that app.', tone: ToastTone.error);
       }
     } catch (_) {}
   }

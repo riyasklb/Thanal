@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../core/widgets/toast.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -251,11 +253,12 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
                   final v = r.approvedVisitors.isEmpty
                       ? null
                       : r.approvedVisitors.first;
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text(v == null
-                        ? 'No family contact on file'
-                        : 'Calling ${v.name} (••••${v.phoneLast4})… (demo)'),
-                  ));
+                  showToast(
+                      v == null
+                          ? 'Add an approved visitor with a phone number first.'
+                          : 'Calling ${v.name} (••••${v.phoneLast4})… (demo)',
+                      title: v == null ? 'No family contact on file' : null,
+                      tone: v == null ? ToastTone.warning : ToastTone.info);
                 },
               ),
             ],

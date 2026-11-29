@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import '../../core/widgets/toast.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -19,8 +21,8 @@ Future<void> contactStaff(BuildContext context, String phone,
   } catch (_) {
     if (!context.mounted) return;
   }
-  ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Couldn’t open that app.')));
+  showToast(whatsapp ? 'Is WhatsApp installed?' : 'Couldn’t open the phone app.',
+      title: 'Couldn’t open that app', tone: ToastTone.error);
 }
 
 /// Illustrated avatar, or their photo.

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/toast.dart';
+
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/floating_nav_bar.dart';
@@ -711,8 +713,8 @@ class _ExpectedCard extends StatelessWidget {
     if (choice == 'cancel') {
       await guests.cancel(g.id);
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Booking for ${g.who} cancelled')));
+        showToast('The booking for ${g.who} is cancelled.',
+            title: 'Booking cancelled', tone: ToastTone.info);
       }
     }
   }

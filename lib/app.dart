@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/widgets/toast.dart';
 import 'features/auth/auth_gate.dart';
 import 'state/app_scope.dart';
 
@@ -34,7 +35,8 @@ class _ThanalAppState extends State<ThanalApp> {
           state: _state,
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
-            child: child!,
+            // Toasts float above every page, sheet and dialog.
+            child: ToastLayer(child: child!),
           ),
         ),
         home: const AuthGate(),

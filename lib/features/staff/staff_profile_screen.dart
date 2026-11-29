@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/toast.dart';
+
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -41,10 +43,10 @@ class StaffProfileScreen extends StatelessWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
     await AppScope.read(context).staff.remove(id);
-    messenger.showSnackBar(SnackBar(content: Text('$name removed')));
+    showToast('$name is no longer on the staff list.',
+        title: 'Removed', tone: ToastTone.info);
   }
 
   @override

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/toast.dart';
+
 import '../../core/layout/readable_width.dart';
 import 'package:flutter/services.dart';
 
@@ -222,15 +224,14 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
     }
     final c = _counts(entries);
     HapticFeedback.mediumImpact();
-    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
-    messenger.showSnackBar(SnackBar(
-      content: Text(
-          '${_slot.label} round complete · ${c[DoseStatus.given]} given'
-          '${c[DoseStatus.refused]! > 0 ? ', ${c[DoseStatus.refused]} refused' : ''}'
-          '${c[DoseStatus.held]! > 0 ? ', ${c[DoseStatus.held]} held' : ''}'
-          '${c[DoseStatus.missed]! > 0 ? ', ${c[DoseStatus.missed]} missed' : ''}'),
-    ));
+    showToast(
+        '${c[DoseStatus.given]} given'
+        '${c[DoseStatus.refused]! > 0 ? ', ${c[DoseStatus.refused]} refused' : ''}'
+        '${c[DoseStatus.held]! > 0 ? ', ${c[DoseStatus.held]} held' : ''}'
+        '${c[DoseStatus.missed]! > 0 ? ', ${c[DoseStatus.missed]} missed' : ''}',
+        title: '${_slot.label} round complete',
+        tone: c[DoseStatus.missed]! > 0 ? ToastTone.warning : ToastTone.success);
   }
 
   @override

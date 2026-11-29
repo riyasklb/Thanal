@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/toast.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
@@ -282,20 +284,18 @@ class _ApprovedRow extends StatelessWidget {
             relation: visitor.relation,
             purpose: VisitPurpose.family);
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('${visitor.name} checked in')));
+          showToast('${visitor.name} is checked in.', title: 'Visitor in');
         }
       } catch (e) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text('$e')));
+          showToast('$e', tone: ToastTone.error);
         }
       }
     } else if (choice == 'remove') {
       await store.removeApprovedVisitor(resident.id, visitor.id);
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${visitor.name} removed')));
+        showToast('${visitor.name} is no longer an approved visitor.',
+            title: 'Removed', tone: ToastTone.info);
       }
     }
   }

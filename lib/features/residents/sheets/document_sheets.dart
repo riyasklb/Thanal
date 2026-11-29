@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/toast.dart';
+
 import '../../../core/media/attachments.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
@@ -68,11 +70,9 @@ Future<void> showAddDocumentFlow(BuildContext context, Resident r) async {
         : const {AttachSource.camera, AttachSource.gallery, AttachSource.file},
   );
   if (files.isEmpty || !context.mounted) return;
-  final messenger = ScaffoldMessenger.of(context);
   await AppScope.read(context).store.addAttachments(r.id, files);
-  messenger.showSnackBar(SnackBar(
-      content: Text(
-          '${files.length} file${files.length == 1 ? '' : 's'} added to $category')));
+  showToast('Added to $category.',
+      title: '${files.length} file${files.length == 1 ? '' : 's'} added');
 }
 
 /// "Documents & media" on the profile — grouped by category.

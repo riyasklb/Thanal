@@ -9,6 +9,8 @@ import '../../core/widgets/side_nav.dart';
 import '../../data/auth/app_role.dart';
 import '../../state/app_scope.dart';
 import '../donors/donors_screen.dart';
+import '../overview/overview_screen.dart';
+import '../search/global_search_screen.dart';
 import '../home/presentation/home_screen.dart';
 import '../more/more_screen.dart';
 import '../residents/resident_profile_screen.dart';
@@ -140,6 +142,22 @@ class _AppShellState extends State<AppShell> {
     _SideEntry tab(_Tab t) => _SideEntry(_side(_destination(t)), tab: t);
     return [
       tab(_Tab.home),
+      if (role.seesOverview)
+        _SideEntry(
+          const SideNavItem(
+              label: 'Overview',
+              icon: Icons.insights_outlined,
+              activeIcon: Icons.insights_rounded),
+          open: (c) => OverviewScreen.open(c, fromMenu: true),
+        ),
+      if (role.searchesPeople)
+        _SideEntry(
+          const SideNavItem(
+              label: 'Search',
+              icon: Icons.search_rounded,
+              activeIcon: Icons.manage_search_rounded),
+          open: (c) => GlobalSearchScreen.open(c, fromMenu: true),
+        ),
       if (tabs.contains(_Tab.residents)) tab(_Tab.residents),
       if (tabs.contains(_Tab.visitors))
         tab(_Tab.visitors)

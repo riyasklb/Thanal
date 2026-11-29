@@ -18,6 +18,7 @@ class HomeHeader extends StatelessWidget {
     this.photo,
     this.photoAlignment = Alignment.center,
     this.onNotifications,
+    this.onSearch,
     this.onProfile,
   });
 
@@ -28,6 +29,9 @@ class HomeHeader extends StatelessWidget {
   final ImageProvider? photo;
   final Alignment photoAlignment;
   final VoidCallback? onNotifications;
+
+  /// Find anyone — hidden when null.
+  final VoidCallback? onSearch;
   final VoidCallback? onProfile;
 
   @override
@@ -85,6 +89,17 @@ class HomeHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (onSearch != null)
+            Pressable(
+              key: const ValueKey('home-search'),
+              onTap: onSearch,
+              semanticLabel: 'Find anyone',
+              child: const SizedBox.square(
+                dimension: 44,
+                child: Icon(Icons.search_rounded,
+                    size: 26, color: AppColors.charcoal),
+              ),
+            ),
           Pressable(
             onTap: onNotifications,
             semanticLabel: unreadCount > 0

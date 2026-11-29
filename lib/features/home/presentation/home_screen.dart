@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../search/global_search_screen.dart';
 
 import '../../../core/widgets/throttled_network_image.dart';
 
@@ -250,6 +251,9 @@ class _HomeContent extends StatelessWidget {
           unreadCount: attention.length,
           photo: photo,
           onNotifications: () => _openAttention(context, attention),
+          onSearch: AppScope.of(context).auth.role.searchesPeople
+              ? () => GlobalSearchScreen.open(context)
+              : null,
           onProfile: widget.onOpenProfile,
         ),
         userName: firstName,

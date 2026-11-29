@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../data/insights/insights.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
 import '../../alerts/alert_card.dart';
+import '../../shared/insight_card.dart';
 import '../sheets/document_sheets.dart';
 import '../widgets/profile_parts.dart';
 
@@ -40,6 +42,13 @@ List<Widget> overviewTab(BuildContext context, Resident r,
   if (basic) return [about];
 
   return [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      child: InsightCard(
+        insight: ResidentInsight.of(r, alerts, now),
+        collapsedLines: 5,
+      ),
+    ),
     ProfileSection(
       title: 'AI alerts',
       subtitle: 'Smart checks on vitals, medicines and visits',

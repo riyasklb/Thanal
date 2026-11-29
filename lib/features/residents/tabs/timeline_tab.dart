@@ -21,7 +21,7 @@ List<Widget> timelineTab(BuildContext context, Resident r) {
         '${v.relation} · ${v.purpose.label}${v.isActive ? ' · here now' : ' · ${Formatters.duration(v.duration)}'}'
       ),
     ],
-    for (final v in r.vitalsHistory.reversed.take(6))
+    for (final v in r.vitalsHistory.reversed.take(60))
       (
         v.takenAt,
         Icons.monitor_heart_outlined,
@@ -37,14 +37,14 @@ List<Widget> timelineTab(BuildContext context, Resident r) {
 
   return [
     ProfileSection(
-      title: 'Timeline',
-      subtitle: 'Everything that happened, newest first',
+      title: 'Full record',
+      subtitle: '${events.length} entries since admission, newest first',
       actionLabel: 'Note',
       actionIcon: Icons.edit_note_rounded,
       onAction: () => showAddNoteSheet(context, r),
       child: Column(
         children: [
-          for (var i = 0; i < events.length && i < 30; i++)
+          for (var i = 0; i < events.length; i++)
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,7 +63,7 @@ List<Widget> timelineTab(BuildContext context, Resident r) {
                           ),
                           child: Icon(events[i].$2, size: 16, color: events[i].$3),
                         ),
-                        if (i < events.length - 1 && i < 29)
+                        if (i < events.length - 1)
                           Expanded(
                             child: Container(
                                 width: 1.5,

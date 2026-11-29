@@ -54,9 +54,26 @@ class _DonorFormState extends State<_DonorForm> {
   late bool _anonymous = e?.anonymous ?? false;
   bool _consent = false;
 
+  // Their story — reasons and words only with their OK.
+  late bool _storyOk = e?.storyOk ?? false;
+  late final _reasons = <String>{...?e?.storyReasons};
+  late final _words = TextEditingController(text: e?.storyWords ?? '');
+  late String _heard = e?.heardVia ?? '';
+  late final _causes = <String>{...?e?.caresFor};
+
+  bool get _storyChanged =>
+      _storyOk != (e?.storyOk ?? false) ||
+      _words.text.trim() != (e?.storyWords ?? '') ||
+      _heard != (e?.heardVia ?? '') ||
+      !_sameSet(_reasons, e?.storyReasons ?? const []) ||
+      !_sameSet(_causes, e?.caresFor ?? const []);
+
+  static bool _sameSet(Set<String> a, List<String> b) =>
+      a.length == b.length && a.containsAll(b);
+
   @override
   void dispose() {
-    for (final c in [_name, _org, _phone, _place, _email, _notes]) {
+    for (final c in [_name, _org, _phone, _place, _email, _notes, _words]) {
       c.dispose();
     }
     super.dispose();
@@ -260,6 +277,85 @@ class _DonorFormState extends State<_DonorForm> {
           controller: _notes,
           maxLines: 3,
         ),
+        const SizedBox(height: AppSpacing.lg),
+        _StoryHeader(text: text),
+        const SizedBox(height: AppSpacing.sm),
+        const FieldLabel('Where they’d like their gifts to go'),
+        const SizedBox(height: AppSpacing.xs),
+        ChoiceWrap<String>(
+          multi: true,
+          options: [for (final c in donorCauses) ChoiceOption(c, c)],
+          selected: _causes,
+          onChanged: (v) => setState(() {
+            _causes
+              ..clear()
+              ..addAll(v);
+          }),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const FieldLabel('How they heard of Gandhibhavan'),
+        const SizedBox(height: AppSpacing.xs),
+        ChoiceWrap<String>(
+          multi: true,
+          options: [for (final h in donorHeardVia) ChoiceOption(h, h)],
+          selected: {if (_heard.isNotEmpty) _heard},
+          // One answer: the newest tap wins, tapping it again clears it.
+          onChanged: (v) => setState(() {
+            final added = v.difference({_heard});
+            _heard = added.isNotEmpty ? added.first : '';
+          }),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        SwitchRow(
+          key: const ValueKey('story-ok'),
+          title: 'They’re happy to share why they give',
+          subtitle: _storyOk
+              ? 'Only staff see this. Turn off to delete their reasons.'
+              : 'Ask gently. It helps us thank them the way they’d like.',
+          value: _storyOk,
+          onChanged: (v) => setState(() => _storyOk = v),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          alignment: Alignment.topCenter,
+          child: !_storyOk
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const FieldLabel('Why they give'),
+                      const SizedBox(height: AppSpacing.xs),
+                      ChoiceWrap<String>(
+                        multi: true,
+                        options: [
+                          for (final r in donorReasons) ChoiceOption(r, r)
+                        ],
+                        selected: _reasons,
+                        onChanged: (v) => setState(() {
+                          _reasons
+                            ..clear()
+                            ..addAll(v);
+                        }),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      AppTextField(
+                        key: const ValueKey('story-words'),
+                        label: 'In their words',
+                        hint:
+                            'e.g. “My mother spent her last years here. Every year on her memorial I give lunch.”',
+                        controller: _words,
+                        maxLines: 3,
+                        inputFormatters: [
+                          LengthLimitingTextInputFormatter(1000)
+                        ],
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
         const SizedBox(height: AppSpacing.md),
         SwitchRow(
           title: 'OK to call or WhatsApp',
@@ -314,6 +410,12 @@ class _DonorFormState extends State<_DonorForm> {
                     notes: _notes.text.trim(),
                     okToContact: _contact,
                     anonymous: _anonymous,
+                    storyOk: _storyOk,
+                    storyReasons: _storyOk ? _reasons.toList() : const [],
+                    storyWords: _storyOk ? _words.text.trim() : '',
+                    heardVia: _heard,
+                    caresFor: _causes.toList(),
+                    storyAt: _storyChanged ? DateTime.now() : e?.storyAt,
                   );
                   final saved =
                       await AppScope.read(context).guests.saveDonor(donor);
@@ -323,4 +425,20 @@ class _DonorFormState extends State<_DonorForm> {
       ],
     );
   }
+}
+
+
+class _StoryHeader extends StatelessWidget {
+  const _StoryHeader({required this.text});
+  final TextTheme text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          const Icon(Icons.auto_stories_outlined,
+              size: 20, color: AppColors.goldDeep),
+          const SizedBox(width: 8),
+          Text('Their giving', style: text.titleMedium),
+        ],
+      );
 }

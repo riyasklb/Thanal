@@ -22,6 +22,7 @@ import '../residents/sheets/visitor_sheets.dart';
 import '../residents/widgets/profile_parts.dart';
 import '../shared/page_header.dart';
 import 'guest_sheets.dart';
+import 'visitor_records_screen.dart';
 
 /// Gate & reception: everyone who comes in — family visiting a resident,
 /// and guests visiting the house (donors, meal sponsors, groups, volunteers).
@@ -122,6 +123,19 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
                   ),
                   const SizedBox(width: 8),
                   ],
+                  IconButton(
+                    key: const ValueKey('open-visitor-records'),
+                    tooltip: 'Visitor records',
+                    onPressed: () => VisitorRecordsScreen.open(context),
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.cream,
+                      minimumSize:
+                          const Size(AppSpacing.minTouch, AppSpacing.minTouch),
+                    ),
+                    icon: const Icon(Icons.manage_search_rounded,
+                        color: AppColors.forest),
+                  ),
+                  const SizedBox(width: 8),
                   IconButton(
                     tooltip: 'Book a visit',
                     onPressed: () => showGuestSheet(context, booking: true),
@@ -363,6 +377,16 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
                 ),
               ),
           ],
+        ),
+      ),
+      _Pad(
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: OutlinedButton.icon(
+            onPressed: () => VisitorRecordsScreen.open(context),
+            icon: const Icon(Icons.manage_search_rounded),
+            label: const Text('Older visits & every visitor’s record'),
+          ),
         ),
       ),
       if (entries.isEmpty)

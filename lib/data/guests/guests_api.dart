@@ -117,6 +117,12 @@ class GuestsApi {
         notes: r['notes'] as String? ?? '',
         okToContact: r['ok_to_contact'] as bool? ?? true,
         anonymous: r['anonymous'] as bool? ?? false,
+        storyOk: r['story_ok'] as bool? ?? false,
+        storyReasons: _strings(r['story_reasons']),
+        storyWords: r['story_words'] as String? ?? '',
+        heardVia: r['heard_via'] as String? ?? '',
+        caresFor: _strings(r['cares_for']),
+        storyAt: _time(r['story_at']),
       );
 
   Map<String, dynamic> _donorRow(Donor d) => {
@@ -134,6 +140,13 @@ class GuestsApi {
         'notes': d.notes.trim(),
         'ok_to_contact': d.okToContact,
         'anonymous': d.anonymous,
+        // Their reasons are kept only with their OK.
+        'story_ok': d.storyOk,
+        'story_reasons': d.storyOk ? d.storyReasons : const <String>[],
+        'story_words': d.storyOk ? d.storyWords.trim() : '',
+        'heard_via': d.heardVia,
+        'cares_for': d.caresFor,
+        'story_at': _iso(d.storyAt),
       };
 
   // ------------------------------------------------------------- Errors

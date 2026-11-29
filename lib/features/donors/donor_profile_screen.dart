@@ -9,6 +9,8 @@ import '../../core/theme/app_typography.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/guests/donor.dart';
 import '../../data/guests/guest_visit.dart';
+import '../../data/insights/insights.dart';
+import '../shared/insight_card.dart';
 import '../../state/app_scope.dart';
 import '../residents/widgets/profile_parts.dart';
 import '../visitors/guest_sheets.dart';
@@ -59,8 +61,6 @@ class DonorProfileScreen extends StatelessWidget {
       (byYear[g.checkIn!.year] ??= []).add(g);
     }
     final canContact = d.okToContact && d.phone.length == 10;
-    final missedDays =
-        s.lastVisit == null ? 0 : now.difference(s.lastVisit!).inDays;
 
     return Scaffold(
       backgroundColor: AppColors.ivory,
@@ -175,14 +175,11 @@ class DonorProfileScreen extends StatelessWidget {
                     const SizedBox(width: 20),
                   ],
                 ),
-                if (missedDays > 180) ...[
-                  const SizedBox(height: 12),
-                  _Note(
-                    icon: Icons.waving_hand_outlined,
-                    text:
-                        'Haven’t seen them for ${lastSeen(s.lastVisit, now).toLowerCase()}. A friendly call could be nice.',
-                  ),
-                ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: InsightCard(
+                      insight: DonorInsight.of(d, record, now)),
+                ),
                 if (!d.okToContact) ...[
                   const SizedBox(height: 12),
                   const _Note(
@@ -190,6 +187,16 @@ class DonorProfileScreen extends StatelessWidget {
                     text: 'Asked not to be contacted — no calls or WhatsApp.',
                   ),
                 ],
+                ProfileSection(
+                  title: 'Why they give',
+                  subtitle: d.hasStory ? 'Shared with their OK' : null,
+                  actionLabel: d.hasStory ? 'Edit' : null,
+                  actionIcon: Icons.edit_outlined,
+                  onAction: d.hasStory
+                      ? () => showDonorForm(context, existing: d)
+                      : null,
+                  child: _StoryCard(donor: d),
+                ),
                 if (d.remember.isNotEmpty)
                   ProfileSection(
                     title: 'Dates to remember',
@@ -541,6 +548,98 @@ class _RecordRow extends StatelessWidget {
         ),
         if (!last) const Divider(indent: 70, endIndent: 14, height: 1),
       ],
+    );
+  }
+}
+
+
+/// Their reasons for giving — only kept with their OK.
+class _StoryCard extends StatelessWidget {
+  const _StoryCard({required this.donor});
+  final Donor donor;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final d = donor;
+    if (!d.hasStory) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: AppColors.hairline),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.auto_stories_outlined,
+                color: AppColors.goldDeep),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                  'Knowing why someone gives helps us thank them the right way. '
+                  'Ask gently — only note it if they’re happy to share.',
+                  style: text.bodySmall?.copyWith(height: 1.4)),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              key: const ValueKey('add-story'),
+              onPressed: () => showDonorForm(context, existing: d),
+              child: const Text('Add'),
+            ),
+          ],
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (d.storyReasons.isNotEmpty)
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [for (final r in d.storyReasons) TagChip(r)],
+            ),
+          if (d.storyWords.isNotEmpty) ...[
+            if (d.storyReasons.isNotEmpty) const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 3,
+                  height: 44,
+                  margin: const EdgeInsets.only(right: 12, top: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Expanded(
+                  child: Text('“${d.storyWords}”',
+                      style: AppTypography.serif(17,
+                          weight: FontWeight.w500,
+                          style: FontStyle.italic,
+                          height: 1.4,
+                          letterSpacing: 0)),
+                ),
+              ],
+            ),
+          ],
+          if (d.storyAt != null) ...[
+            const SizedBox(height: 10),
+            Text('Recorded ${Formatters.fullDate(d.storyAt!)}',
+                style: text.bodySmall
+                    ?.copyWith(color: AppColors.textSecondary, fontSize: 12)),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -16,6 +16,9 @@ import '../../state/app_scope.dart';
 import '../admin/activity_screen.dart';
 import '../admin/logins_screen.dart';
 import '../donors/donors_screen.dart';
+import '../visitors/visitor_records_screen.dart';
+import '../overview/overview_screen.dart';
+import '../search/global_search_screen.dart';
 import '../onboarding/welcome_tour.dart';
 import '../profile/my_profile_screen.dart';
 import '../staff/staff_screen.dart';
@@ -62,6 +65,14 @@ const _groups = <(String, List<_Module>)>[
   ('People', [
     _Module('Visitors', 'Family, donors, meal sponsors, groups',
         Icons.how_to_reg_outlined, AppColors.sage, AppColors.primary),
+    _Module('House overview', 'Numbers, trends, what needs attention',
+        Icons.insights_outlined, AppColors.sage, AppColors.forest,
+        _Needs.admin),
+    _Module('Find anyone', 'Residents, donors and visitors in one search',
+        Icons.manage_search_rounded, AppColors.sand, AppColors.goldDeep),
+    _Module('Visitor records', 'Everyone who visited — history & summary',
+        Icons.manage_search_rounded, AppColors.mist, AppColors.info,
+        _Needs.admin),
     _Module('Staff', 'Departments, jobs and contacts',
         Icons.badge_outlined, AppColors.mist, AppColors.info),
     _Module('Volunteers & Interns', 'Fellowship, internships, visits',
@@ -534,6 +545,9 @@ class _ModuleRow extends StatelessWidget {
       key: ValueKey('module-${module.title}'),
       onTap: () => switch (module.title) {
         'Visitors' => VisitorsScreen.open(context),
+        'Visitor records' => VisitorRecordsScreen.open(context),
+        'House overview' => OverviewScreen.open(context),
+        'Find anyone' => GlobalSearchScreen.open(context),
         'Donations & Sponsors' => DonorsScreen.open(context),
         'Staff' => StaffScreen.open(context),
         'Logins & roles' => LoginsScreen.open(context),

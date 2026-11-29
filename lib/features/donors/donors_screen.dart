@@ -18,6 +18,7 @@ import 'donation_sheet.dart';
 import 'donor_form.dart';
 import 'donor_parts.dart';
 import 'donor_profile_screen.dart';
+import 'give_screen.dart';
 
 enum _Filter { all, meals, regular, organisations, comingUp, missed }
 
@@ -173,8 +174,12 @@ class _DonorsScreenState extends State<DonorsScreen> {
               ),
             ),
             if (_query.isEmpty && _filter == _Filter.all) ...[
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
+                child: _ScanCard(),
+              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                 child: _MonthCard(
                   total: guests.receivedThisMonth(now),
                   count: guests.gifts
@@ -527,6 +532,59 @@ class _MonthCard extends StatelessWidget {
               style: text.bodySmall?.copyWith(
                   color: AppColors.ivory.withValues(alpha: 0.8))),
         ],
+      ),
+    );
+  }
+}
+
+
+/// Opens Scan & Support: the UPI QR and bank details for a donor at the desk.
+class _ScanCard extends StatelessWidget {
+  const _ScanCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Pressable(
+      key: const ValueKey('open-scan-support'),
+      onTap: () => GiveScreen.open(context),
+      semanticLabel: 'Scan and support — show the UPI QR to a donor',
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+        decoration: BoxDecoration(
+          gradient: AppColors.greenGradient,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(Icons.qr_code_2_rounded,
+                  size: 34, color: AppColors.forest),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Scan & Support',
+                      style: text.titleMedium
+                          ?.copyWith(color: AppColors.ivory)),
+                  const SizedBox(height: 2),
+                  Text('Show the UPI QR or bank details to a donor',
+                      style: text.bodySmall?.copyWith(
+                          color: AppColors.ivory.withValues(alpha: 0.8))),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.sun),
+          ],
+        ),
       ),
     );
   }

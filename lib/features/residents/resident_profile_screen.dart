@@ -14,6 +14,7 @@ import 'sheets/health_sheets.dart';
 import 'sheets/visitor_sheets.dart';
 import 'tabs/health_tab.dart';
 import 'tabs/overview_tab.dart';
+import 'tabs/journey_tab.dart';
 import 'tabs/timeline_tab.dart';
 import 'tabs/visitors_tab.dart';
 import 'widgets/profile_parts.dart';
@@ -47,7 +48,7 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
   late String _tab = _full[widget.initialTab];
   bool _revealName = false;
 
-  static const _full = ['Overview', 'Health', 'Visitors', 'Timeline'];
+  static const _full = ['Overview', 'Health', 'Visitors', 'Journey'];
 
   /// Front office sees who the resident is and their visitors — no health.
   static const _basic = ['About', 'Visitors'];
@@ -72,7 +73,7 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
       'About' => overviewTab(context, r, basic: true),
       'Health' => healthTab(context, r),
       'Visitors' => visitorsTab(context, r),
-      _ => timelineTab(context, r),
+      _ => [...journeyTab(context, r), ...timelineTab(context, r)],
     };
 
     final top = MediaQuery.paddingOf(context).top;

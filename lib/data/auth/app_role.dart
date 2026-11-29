@@ -33,6 +33,12 @@ enum AppRole {
 
   bool get _admin => this == superAdmin || this == manager;
 
+  /// House overview: numbers, trends, what needs attention.
+  bool get seesOverview => _admin;
+
+  /// "Find anyone" across residents, donors and visitors they may see.
+  bool get searchesPeople => this != staff;
+
   // ------------------------------------------------------------ Residents
 
   /// Resident list and profiles.

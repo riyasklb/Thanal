@@ -29,17 +29,24 @@ enum _Kind {
 
 /// Record money or things that came without a visit — UPI, bank transfer,
 /// a cheque by post, a shop delivering rice. Creates a receipt for money.
-Future<void> showDonationSheet(BuildContext context, {Donor? donor}) =>
+///
+/// [amount] and [notes] pre-fill the form (e.g. after a donor scanned the
+/// UPI QR on the Scan & Support screen).
+Future<void> showDonationSheet(BuildContext context,
+        {Donor? donor, int? amount, String? notes}) =>
     showAppSheet<void>(
       context,
       title: 'Record a donation',
       subtitle: 'Money, a meal sponsorship or things received',
-      builder: (_) => _DonationForm(donor: donor),
+      builder: (_) =>
+          _DonationForm(donor: donor, amount: amount, notes: notes),
     );
 
 class _DonationForm extends StatefulWidget {
-  const _DonationForm({this.donor});
+  const _DonationForm({this.donor, this.amount, this.notes});
   final Donor? donor;
+  final int? amount;
+  final String? notes;
 
   @override
   State<_DonationForm> createState() => _DonationFormState();
@@ -68,6 +75,8 @@ class _DonationFormState extends State<_DonationForm> {
   void initState() {
     super.initState();
     if (widget.donor != null) _use(widget.donor!, notify: false);
+    if (widget.amount != null) _amount.text = '${widget.amount}';
+    if (widget.notes != null) _notes.text = widget.notes!;
   }
 
   @override

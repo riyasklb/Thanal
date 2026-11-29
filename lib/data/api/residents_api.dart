@@ -37,13 +37,16 @@ class ResidentsApi {
 
   static const _select = '*, resident_care(*), resident_conditions(*), '
       'resident_vitals(*), resident_notes(*), resident_documents(*), '
-      'approved_visitors(*), resident_visits(*)';
+      'approved_visitors(*), resident_visits(*), resident_medicines(*)';
 
   /// register number → database id.
   final _uuid = <String, String>{};
 
   /// attachment id → path in the documents bucket.
   final _docPaths = <String, String>{};
+
+  /// Database id for a register number (for other tables' writes).
+  String dbId(String registerNo) => _rid(registerNo);
 
   String _rid(String registerNo) =>
       _uuid[registerNo] ?? (throw ApiException('Resident $registerNo not found'));
@@ -71,6 +74,35 @@ class ResidentsApi {
           if (x is Map<String, dynamic>) x
       ];
 
+  static TimeOfDay _tod(String v) {
+    final p = v.split(':');
+    return TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1]));
+  }
+
+  static String _clock(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:00';
+
+  static MedicinePlan _medicine(Map<String, dynamic> m) => MedicinePlan(
+        id: m['id'] as String,
+        name: m['name'] as String,
+        dose: m['dose'] as String? ?? '',
+        form: _enum(MedicineForm.values, m['form'], MedicineForm.other),
+        times: [
+          for (final t in (m['times'] as List? ?? const [])) _tod('$t'),
+        ]..sort((a, b) =>
+            (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute)),
+        asNeeded: m['as_needed'] as bool? ?? false,
+        instructions: m['instructions'] as String? ?? '',
+        purpose: m['purpose'] as String? ?? '',
+        prescribedBy: m['prescribed_by'] as String? ?? '',
+        startOn: _date(m['start_on']),
+        endOn: m['end_on'] == null ? null : _date(m['end_on']),
+        stoppedOn: m['stopped_on'] == null ? null : _date(m['stopped_on']),
+        stopReason: m['stop_reason'] as String? ?? '',
+        prescriptionDocId: m['prescription_doc'] as String?,
+        addedAt: m['created_at'] == null ? null : _time(m['created_at']),
+      );
+
   Resident _resident(Map<String, dynamic> r, Map<String, String> links) {
     final reg = r['register_no'] as String;
     _uuid[reg] = r['id'] as String;
@@ -97,6 +129,9 @@ class ResidentsApi {
       room: r['room'] as String? ?? '',
       admittedOn: _time(r['admitted_on']),
       status: _enum(ResidentStatus.values, r['status'], ResidentStatus.present),
+      leftOn: r['left_on'] == null ? null : _time(r['left_on']),
+      exitKind: r['exit_kind'] as String?,
+      exitNotes: r['exit_notes'] as String? ?? '',
       mobility: _enum(Mobility.values, care['mobility'], Mobility.independent),
       bloodGroup: care['blood_group'] as String? ?? '',
       diet: care['diet'] as String? ?? '',
@@ -106,18 +141,9 @@ class ResidentsApi {
       language: r['language'] as String? ?? 'Malayalam',
       allergies: [for (final a in (care['allergies'] as List? ?? const [])) '$a'],
       belongings: [for (final b in (care['belongings'] as List? ?? const [])) '$b'],
-      medications: [
-        for (final m in (care['medications'] as List? ?? const []))
-          if (m is Map)
-            Medication(
-              name: '${m['name'] ?? ''}',
-              dose: '${m['dose'] ?? ''}',
-              time: TimeOfDay(
-                  hour: (m['hour'] as num?)?.toInt() ?? 8,
-                  minute: (m['minute'] as num?)?.toInt() ?? 0),
-              purpose: m['purpose'] as String?,
-            ),
-      ],
+      medicines: [
+        for (final m in _rows(r['resident_medicines'])) _medicine(m),
+      ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
       goals: [
         for (final g in (care['goals'] as List? ?? const []))
           if (g is Map)
@@ -377,16 +403,7 @@ class ResidentsApi {
           'diet': r.diet,
           'allergies': r.allergies,
           'belongings': r.belongings,
-          'medications': [
-            for (final m in r.medications)
-              {
-                'name': m.name,
-                'dose': m.dose,
-                'hour': m.time.hour,
-                'minute': m.time.minute,
-                'purpose': m.purpose,
-              }
-          ],
+          'medications': const <Object>[], // see resident_medicines
           'goals': [
             for (final g in r.goals) {'title': g.title, 'progress': g.progress}
           ],
@@ -588,6 +605,78 @@ class ResidentsApi {
     return _fetch(uuid);
   }
 
+  /// Adds a medicine to the chart, or saves changes to one.
+  Future<Resident> saveMedicine(String registerNo, MedicinePlan m) async {
+    final uuid = _rid(registerNo);
+    final row = {
+      'name': m.name.trim(),
+      'dose': m.dose.trim(),
+      'form': m.form.name,
+      'times': m.asNeeded ? const <String>[] : [for (final t in m.times) _clock(t)],
+      'as_needed': m.asNeeded,
+      'instructions': m.instructions.trim(),
+      'purpose': m.purpose.trim(),
+      'prescribed_by': m.prescribedBy.trim(),
+      'start_on': _day(m.startOn),
+      'end_on': m.endOn == null ? null : _day(m.endOn!),
+      'prescription_doc': m.prescriptionDocId,
+    };
+    try {
+      if (m.isNew) {
+        await _db.from('resident_medicines').insert({...row, 'resident_id': uuid});
+      } else {
+        await _db.from('resident_medicines').update(row).eq('id', m.id);
+      }
+    } catch (e) {
+      _fail(e, 'Couldn’t save the medicine.');
+    }
+    return _fetch(uuid);
+  }
+
+  /// Takes a medicine off the chart (kept as history), or puts it back.
+  Future<Resident> stopMedicine(String registerNo, String medicineId,
+      {String reason = '', bool restart = false}) async {
+    final uuid = _rid(registerNo);
+    try {
+      await _db.from('resident_medicines').update(restart
+          ? {'stopped_on': null, 'stop_reason': '', 'end_on': null}
+          : {
+              'stopped_on': _day(DateTime.now()),
+              'stop_reason': reason.trim(),
+            }).eq('id', medicineId);
+    } catch (e) {
+      _fail(e, 'Couldn’t update the medicine.');
+    }
+    return _fetch(uuid);
+  }
+
+  /// Allergies, food, mobility and blood group.
+  Future<Resident> saveHealthDetails(
+    String registerNo, {
+    required List<String> allergies,
+    required String diet,
+    required Mobility mobility,
+    required String bloodGroup,
+  }) async {
+    final uuid = _rid(registerNo);
+    try {
+      await _db.from('resident_care').upsert({
+        'resident_id': uuid,
+        'allergies': [
+          for (final a in allergies)
+            if (a.trim().isNotEmpty) a.trim()
+        ],
+        'diet': diet,
+        'mobility': _snake(mobility.name),
+        'blood_group': bloodGroup,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'resident_id');
+    } catch (e) {
+      _fail(e, 'Couldn’t save the health details.');
+    }
+    return _fetch(uuid);
+  }
+
   Future<Resident> addNote(String registerNo, String text) async {
     final uuid = _rid(registerNo);
     try {
@@ -650,6 +739,7 @@ class ResidentsApi {
       'resident_documents',
       'approved_visitors',
       'resident_visits',
+      'resident_medicines',
     ]) {
       ch.onPostgresChanges(
         event: PostgresChangeEvent.all,

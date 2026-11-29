@@ -57,7 +57,8 @@ class HouseInfo {
 enum ResidentStatus {
   present('In home', AppColors.success, AppColors.successSoft),
   hospital('In hospital', AppColors.attention, AppColors.attentionSoft),
-  leave('On leave', AppColors.info, AppColors.infoSoft);
+  leave('On leave', AppColors.info, AppColors.infoSoft),
+  left('Left the home', AppColors.textSecondary, AppColors.neutralSoft);
 
   const ResidentStatus(this.label, this.color, this.background);
 
@@ -79,20 +80,188 @@ enum Mobility {
 }
 
 @immutable
+/// One scheduled dose of a medicine — what the round shows at a time.
+/// Built from a [MedicinePlan]; a medicine taken at 8 AM and 8 PM gives two.
 class Medication {
   const Medication({
     required this.name,
     required this.dose,
     required this.time,
-    this.given = false,
     this.purpose,
+    this.instructions = '',
+    this.form = MedicineForm.tablet,
+    this.planId,
   });
 
   final String name;
   final String dose;
   final TimeOfDay time;
-  final bool given;
   final String? purpose;
+
+  /// e.g. "After food".
+  final String instructions;
+  final MedicineForm form;
+  final String? planId;
+}
+
+enum MedicineForm {
+  tablet('Tablet', 'tablets', Icons.medication_outlined),
+  capsule('Capsule', 'capsules', Icons.medication_outlined),
+  syrup('Syrup', 'doses', Icons.local_drink_outlined),
+  injection('Injection', 'doses', Icons.vaccines_outlined),
+  drops('Drops', 'doses', Icons.water_drop_outlined),
+  inhaler('Inhaler', 'doses', Icons.air_rounded),
+  ointment('Ointment', 'doses', Icons.back_hand_outlined),
+  other('Other', 'doses', Icons.medical_services_outlined);
+
+  const MedicineForm(this.label, this.unit, this.icon);
+  final String label;
+
+  /// What stock is counted in — one comes off for each dose given, so
+  /// liquids are counted in doses, not ml.
+  final String unit;
+  final IconData icon;
+}
+
+/// A medicine on a resident's chart: what, how much, when, and for how long.
+/// Stopped medicines stay on the chart (greyed) so the history is kept.
+@immutable
+class MedicinePlan {
+  const MedicinePlan({
+    required this.id,
+    required this.name,
+    required this.startOn,
+    this.dose = '',
+    this.form = MedicineForm.tablet,
+    this.times = const [],
+    this.asNeeded = false,
+    this.instructions = '',
+    this.purpose = '',
+    this.prescribedBy = '',
+    this.endOn,
+    this.stoppedOn,
+    this.stopReason = '',
+    this.prescriptionDocId,
+    this.addedAt,
+  });
+
+  final String id;
+  final String name;
+  final String dose;
+  final MedicineForm form;
+
+  /// When it was put on the chart. Doses due before this on the first day
+  /// were never expected, so they are not counted as missed.
+  final DateTime? addedAt;
+
+  /// Whether the dose at [t] on [day] was expected.
+  bool expected(DateTime day, TimeOfDay t) {
+    if (!activeOn(day)) return false;
+    final a = addedAt;
+    if (a == null) return true;
+    final due = DateTime(day.year, day.month, day.day, t.hour, t.minute);
+    return !due.isBefore(a.subtract(const Duration(minutes: 30)));
+  }
+
+  /// Sorted, earliest first. Empty for a when-needed (SOS) medicine.
+  final List<TimeOfDay> times;
+  final bool asNeeded;
+  final String instructions;
+  final String purpose;
+  final String prescribedBy;
+  final DateTime startOn;
+
+  /// Last day of a short course (antibiotics etc.). Null = ongoing.
+  final DateTime? endOn;
+  final DateTime? stoppedOn;
+  final String stopReason;
+  final String? prescriptionDocId;
+
+  bool get isNew => id.isEmpty;
+  String get label => dose.isEmpty ? name : '$name $dose';
+  int get perDay => asNeeded ? 0 : times.length;
+
+  static DateTime _d(DateTime t) => DateTime(t.year, t.month, t.day);
+
+  /// Given on [day]: started, not past its course, not stopped.
+  bool activeOn(DateTime day) {
+    final d = _d(day);
+    if (d.isBefore(_d(startOn))) return false;
+    if (endOn != null && d.isAfter(_d(endOn!))) return false;
+    if (stoppedOn != null && !d.isBefore(_d(stoppedOn!))) return false;
+    return true;
+  }
+
+  /// On the chart now (stopped ones and finished courses are history).
+  bool currentOn(DateTime day) =>
+      stoppedOn == null && (endOn == null || !_d(day).isAfter(_d(endOn!)));
+
+  /// Days left in a course, counting today. Null when ongoing.
+  int? daysLeft(DateTime now) =>
+      endOn == null ? null : _d(endOn!).difference(_d(now)).inDays + 1;
+
+  List<Medication> dosesOn(DateTime day) => asNeeded || !activeOn(day)
+      ? const []
+      : [
+          for (final t in times)
+            if (expected(day, t))
+            Medication(
+              name: name,
+              dose: dose,
+              time: t,
+              purpose: purpose.isEmpty ? null : purpose,
+              instructions: instructions,
+              form: form,
+              planId: id,
+            ),
+        ];
+
+  /// A dose as given when needed, at [at].
+  Medication doseAt(DateTime at) => Medication(
+        name: name,
+        dose: dose,
+        time: TimeOfDay(hour: at.hour, minute: at.minute),
+        purpose: purpose.isEmpty ? null : purpose,
+        instructions: instructions,
+        form: form,
+        planId: id,
+      );
+
+  MedicinePlan copyWith({
+    String? id,
+    String? name,
+    String? dose,
+    MedicineForm? form,
+    List<TimeOfDay>? times,
+    bool? asNeeded,
+    String? instructions,
+    String? purpose,
+    String? prescribedBy,
+    DateTime? startOn,
+    DateTime? Function()? endOn,
+    DateTime? Function()? stoppedOn,
+    String? stopReason,
+    String? Function()? prescriptionDocId,
+  }) =>
+      MedicinePlan(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        dose: dose ?? this.dose,
+        form: form ?? this.form,
+        times: times ?? this.times,
+        asNeeded: asNeeded ?? this.asNeeded,
+        instructions: instructions ?? this.instructions,
+        purpose: purpose ?? this.purpose,
+        prescribedBy: prescribedBy ?? this.prescribedBy,
+        startOn: startOn ?? this.startOn,
+        endOn: endOn == null ? this.endOn : endOn(),
+        stoppedOn: stoppedOn == null ? this.stoppedOn : stoppedOn(),
+        stopReason: stopReason ?? this.stopReason,
+        prescriptionDocId: prescriptionDocId == null
+            ? this.prescriptionDocId
+            : prescriptionDocId(),
+        addedAt: addedAt,
+      );
 }
 
 enum ConditionSeverity {
@@ -350,7 +519,7 @@ class Resident {
     this.language = 'Malayalam',
     this.allergies = const [],
     this.conditions = const [],
-    this.medications = const [],
+    this.medicines = const [],
     this.goals = const [],
     this.approvedVisitors = const [],
     this.visits = const [],
@@ -359,9 +528,21 @@ class Resident {
     this.timeline = const [],
     this.attachments = const [],
     this.belongings = const [],
+    this.leftOn,
+    this.exitKind,
+    this.exitNotes = '',
   });
 
   final String id;
+
+  /// Set once they have left the home (status [ResidentStatus.left]).
+  final DateTime? leftOn;
+
+  /// family · transferred · recovered · passed · absconded
+  final String? exitKind;
+  final String exitNotes;
+
+  bool get hasLeft => status == ResidentStatus.left;
   final String fullName;
   final DateTime dateOfBirth;
   final bool dobApproximate;
@@ -379,7 +560,31 @@ class Resident {
   final String language;
   final List<String> allergies;
   final List<MedicalCondition> conditions;
-  final List<Medication> medications;
+  /// The medicine chart, current and past.
+  final List<MedicinePlan> medicines;
+
+  /// Today's scheduled doses, earliest first — what the rounds give.
+  List<Medication> get medications => medicationsOn(DateTime.now());
+
+  List<Medication> medicationsOn(DateTime day) => [
+        for (final m in medicines) ...m.dosesOn(day),
+      ]..sort((a, b) => (a.time.hour * 60 + a.time.minute)
+          .compareTo(b.time.hour * 60 + b.time.minute));
+
+  /// Medicines on the chart right now (regular and when-needed).
+  List<MedicinePlan> get currentMedicines {
+    final now = DateTime.now();
+    return [for (final m in medicines) if (m.currentOn(now)) m];
+  }
+
+  /// Stopped medicines and finished courses, newest first.
+  List<MedicinePlan> get pastMedicines {
+    final now = DateTime.now();
+    return [for (final m in medicines) if (!m.currentOn(now)) m]
+      ..sort((a, b) => (b.stoppedOn ?? b.endOn ?? b.startOn)
+          .compareTo(a.stoppedOn ?? a.endOn ?? a.startOn));
+  }
+
   final List<CareGoal> goals;
   final List<ApprovedVisitor> approvedVisitors;
 
@@ -451,9 +656,12 @@ class Resident {
     String? room,
     ResidentStatus? status,
     String? photoUrl,
+    Mobility? mobility,
+    String? bloodGroup,
+    String? diet,
     List<String>? allergies,
     List<MedicalCondition>? conditions,
-    List<Medication>? medications,
+    List<MedicinePlan>? medicines,
     List<ApprovedVisitor>? approvedVisitors,
     List<Visit>? visits,
     List<Vitals>? vitalsHistory,
@@ -470,16 +678,16 @@ class Resident {
         room: room ?? this.room,
         admittedOn: admittedOn,
         status: status ?? this.status,
-        mobility: mobility,
-        bloodGroup: bloodGroup,
-        diet: diet,
+        mobility: mobility ?? this.mobility,
+        bloodGroup: bloodGroup ?? this.bloodGroup,
+        diet: diet ?? this.diet,
         caseWorker: caseWorker,
         photoUrl: photoUrl ?? this.photoUrl,
         nativePlace: nativePlace,
         language: language,
         allergies: allergies ?? this.allergies,
         conditions: conditions ?? this.conditions,
-        medications: medications ?? this.medications,
+        medicines: medicines ?? this.medicines,
         goals: goals,
         approvedVisitors: approvedVisitors ?? this.approvedVisitors,
         visits: visits ?? this.visits,
@@ -488,6 +696,9 @@ class Resident {
         timeline: timeline ?? this.timeline,
         attachments: attachments ?? this.attachments,
         belongings: belongings,
+        leftOn: leftOn,
+        exitKind: exitKind,
+        exitNotes: exitNotes,
       );
 }
 

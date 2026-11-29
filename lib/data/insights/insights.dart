@@ -529,17 +529,35 @@ abstract final class VisitorInsight {
 // ============================================================= Residents
 
 abstract final class ResidentInsight {
-  static Insight of(Resident r, List<AiAlert> alerts, DateTime now) {
+  static Insight of(Resident r, List<AiAlert> alerts, DateTime now,
+      {int? givenToday}) {
     final lines = <InsightLine>[];
 
     lines.add(InsightLine(
       r.careType.icon,
-      '${r.dobApproximate ? 'About ' : ''}${r.age} · ${r.careType.singular}'
-      '${r.room.isEmpty ? '' : ' · ${r.room}'} · '
-      'at Gandhibhavan for ${_span(r.admittedOn, now)} '
-      '(since ${_monthYear(r.admittedOn)}).',
+      r.hasLeft && r.leftOn != null
+          ? '${r.dobApproximate ? 'About ' : ''}${r.age} · ${r.careType.singular} · '
+              'was at Gandhibhavan for ${_span(r.admittedOn, r.leftOn!)} '
+              '(${_monthYear(r.admittedOn)} – ${_monthYear(r.leftOn!)}).'
+          : '${r.dobApproximate ? 'About ' : ''}${r.age} · ${r.careType.singular}'
+              '${r.room.isEmpty ? '' : ' · ${r.room}'} · '
+              'at Gandhibhavan for ${_span(r.admittedOn, now)} '
+              '(since ${_monthYear(r.admittedOn)}).',
     ));
-    if (r.status != ResidentStatus.present) {
+    if (r.hasLeft) {
+      final how = switch (r.exitKind) {
+        'family' => 'Went home with family',
+        'transferred' => 'Moved to another home or hospital',
+        'recovered' => 'Discharged to live on their own',
+        'passed' => 'Passed away',
+        'absconded' => 'Left without telling us',
+        _ => 'Left the home',
+      };
+      lines.add(InsightLine(
+          Icons.logout_rounded,
+          '$how${r.leftOn == null ? '' : ' on ${Formatters.fullDate(r.leftOn!)}'}'
+          '${r.exitNotes.isEmpty ? '.' : ' — ${r.exitNotes}'}'));
+    } else if (r.status != ResidentStatus.present) {
       lines.add(InsightLine(
           Icons.local_hospital_outlined, '${r.status.label} right now.'));
     }
@@ -565,12 +583,16 @@ abstract final class ResidentInsight {
                     : c.name
             ])}.',
     ));
-    if (r.medications.isNotEmpty) {
-      final given = r.medications.where((m) => m.given).length;
+    if (r.medications.isNotEmpty && !r.hasLeft) {
+      final total = r.medications.length;
+      final perDay = '${_plural(total, 'medicine')} a day';
       lines.add(InsightLine(
         Icons.medication_outlined,
-        '${_plural(r.medications.length, 'medicine')} a day — '
-        '$given of ${r.medications.length} given so far today.',
+        r.status != ResidentStatus.present
+            ? '$perDay — paused while away.'
+            : givenToday == null
+                ? '$perDay.'
+                : '$perDay — $givenToday of $total given so far today.',
       ));
     }
 

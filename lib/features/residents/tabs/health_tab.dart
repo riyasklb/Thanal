@@ -5,23 +5,52 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../../data/models.dart';
+import '../../care/resident_care_sections.dart';
+import '../sheets/document_sheets.dart';
 import '../sheets/health_sheets.dart';
+import '../sheets/medicine_sheets.dart';
+import '../widgets/medicine_chart.dart';
 import '../widgets/profile_parts.dart';
 import '../widgets/vitals_chart.dart';
 
+/// The Health tab, in the order a nurse works: who they are medically,
+/// their medicines, readings, conditions, visits out, and papers.
 List<Widget> healthTab(BuildContext context, Resident r) {
   final text = Theme.of(context).textTheme;
   final active = r.activeConditions;
   final resolved = r.conditions.where((c) => !c.active).toList();
+  final editable = !r.hasLeft;
+  final meds = r.currentMedicines;
+  final doses = r.medications.length;
 
   return [
+    ProfileSection(
+      title: 'Health details',
+      actionLabel: editable ? 'Edit' : null,
+      actionIcon: Icons.edit_outlined,
+      onAction: editable ? () => showHealthDetailsSheet(context, r) : null,
+      child: _HealthDetails(resident: r),
+    ),
+    ProfileSection(
+      title: 'Medicines',
+      subtitle: meds.isEmpty
+          ? null
+          : '${meds.length} on the chart'
+              '${doses == 0 ? '' : ' · $doses dose${doses == 1 ? '' : 's'} a day'}'
+              '${editable ? ' · tap one to change' : ''}',
+      actionLabel: editable && meds.isNotEmpty ? 'Add' : null,
+      onAction: editable && meds.isNotEmpty
+          ? () => showMedicineSheet(context, r)
+          : null,
+      child: MedicineChart(resident: r),
+    ),
     ProfileSection(
       title: 'Vitals',
       subtitle: r.vitals == null
           ? 'Nothing recorded yet'
           : 'Last recorded ${Formatters.relativeDay(r.vitals!.takenAt).toLowerCase()} by ${r.vitals!.takenBy}',
-      actionLabel: 'Record',
-      onAction: () => showRecordVitalsSheet(context, r),
+      actionLabel: editable ? 'Record' : null,
+      onAction: editable ? () => showRecordVitalsSheet(context, r) : null,
       child: r.vitals == null
           ? const SoftEmpty(
               icon: Icons.monitor_heart_outlined,
@@ -30,12 +59,14 @@ List<Widget> healthTab(BuildContext context, Resident r) {
     ),
     ProfileSection(
       title: 'Medical conditions',
-      actionLabel: 'Add',
-      onAction: () => showConditionSheet(context, r),
+      actionLabel: editable ? 'Add' : null,
+      onAction: editable ? () => showConditionSheet(context, r) : null,
       child: active.isEmpty
-          ? const SoftEmpty(
+          ? SoftEmpty(
               icon: Icons.health_and_safety_outlined,
-              text: 'No known conditions.')
+              text: resolved.isEmpty
+                  ? 'No known conditions.'
+                  : 'No current conditions.')
           : Column(
               children: [
                 for (final c in active)
@@ -43,7 +74,9 @@ List<Widget> healthTab(BuildContext context, Resident r) {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: _ConditionCard(
                       condition: c,
-                      onTap: () => showConditionSheet(context, r, c),
+                      onTap: editable
+                          ? () => showConditionSheet(context, r, c)
+                          : null,
                     ),
                   ),
                 if (resolved.isNotEmpty)
@@ -59,24 +92,106 @@ List<Widget> healthTab(BuildContext context, Resident r) {
               ],
             ),
     ),
+    ...residentCareSections(context, r),
     ProfileSection(
-      title: 'Medicines',
-      subtitle: r.medications.isEmpty
-          ? null
-          : '${r.medications.length} doses a day',
-      child: r.medications.isEmpty
-          ? const SoftEmpty(
-              icon: Icons.medication_outlined,
-              text: 'No regular medicines.')
-          : InfoCard(children: [
-              for (var i = 0; i < r.medications.length; i++)
-                _MedRow(
-                    med: r.medications[i],
-                    allergies: r.allergies,
-                    last: i == r.medications.length - 1),
-            ]),
+      title: 'Medical records',
+      subtitle: 'Prescriptions, test reports and hospital papers',
+      actionLabel: editable ? 'Add' : null,
+      onAction: editable
+          ? () => showAddDocumentFlow(context, r, only: medicalCategories)
+          : null,
+      child: DocumentsCard(
+        resident: r,
+        only: medicalCategories,
+        emptyText:
+            'Photograph prescriptions, lab reports and discharge papers so they are never lost.',
+      ),
     ),
   ];
+}
+
+class _HealthDetails extends StatelessWidget {
+  const _HealthDetails({required this.resident});
+  final Resident resident;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final r = resident;
+    final allergic = r.allergies.isNotEmpty;
+    Widget fact(IconData icon, String label, String value) => Expanded(
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: AppColors.textSecondary),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: text.bodySmall?.copyWith(fontSize: 11.5)),
+                    Text(value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelLarge?.copyWith(fontSize: 14)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: allergic ? AppColors.attentionSoft : AppColors.successSoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                    allergic
+                        ? Icons.warning_amber_rounded
+                        : Icons.verified_outlined,
+                    size: 20,
+                    color: allergic ? AppColors.attention : AppColors.success),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    allergic
+                        ? 'Allergic to ${r.allergies.join(', ')}'
+                        : 'No known allergies',
+                    style: text.labelLarge?.copyWith(
+                        color:
+                            allergic ? AppColors.attention : AppColors.success),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              fact(Icons.restaurant_outlined, 'Food',
+                  r.diet.isEmpty ? 'Regular' : r.diet),
+              fact(r.mobility.icon, 'Mobility', r.mobility.label),
+              fact(Icons.bloodtype_outlined, 'Blood group',
+                  r.bloodGroup.isEmpty ? 'Not known' : r.bloodGroup),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _VitalsSection extends StatefulWidget {
@@ -219,10 +334,10 @@ class _VitalsSectionState extends State<_VitalsSection> {
 }
 
 class _ConditionCard extends StatelessWidget {
-  const _ConditionCard({required this.condition, required this.onTap});
+  const _ConditionCard({required this.condition, this.onTap});
 
   final MedicalCondition condition;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -279,56 +394,6 @@ class _ConditionCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _MedRow extends StatelessWidget {
-  const _MedRow({required this.med, required this.allergies, required this.last});
-
-  final Medication med;
-  final List<String> allergies;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 66,
-                child: Text(
-                    Formatters.timeOfDay(med.time.hour, med.time.minute),
-                    style: text.labelLarge?.copyWith(fontSize: 13)),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('${med.name} · ${med.dose}',
-                        style: text.labelLarge?.copyWith(fontSize: 13.5)),
-                    if (med.purpose != null)
-                      Text(med.purpose!,
-                          style: text.bodySmall?.copyWith(fontSize: 12)),
-                  ],
-                ),
-              ),
-              Icon(
-                med.given
-                    ? Icons.check_circle_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                size: 20,
-                color: med.given ? AppColors.primary : AppColors.muted,
-              ),
-            ],
-          ),
-        ),
-        if (!last) const Divider(indent: 80, endIndent: 14),
-      ],
     );
   }
 }

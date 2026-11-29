@@ -12,6 +12,9 @@ import '../widgets/profile_parts.dart';
 
 const _categories = [
   ('ID proof', Icons.badge_outlined),
+  ('Prescription', Icons.receipt_long_outlined),
+  ('Lab / scan report', Icons.biotech_outlined),
+  ('Hospital discharge', Icons.local_hospital_outlined),
   ('Medical papers', Icons.medical_information_outlined),
   ('Photos & videos', Icons.perm_media_outlined),
   ('Police letter', Icons.local_police_outlined),
@@ -20,8 +23,18 @@ const _categories = [
   ('Other', Icons.folder_outlined),
 ];
 
-/// Choose what kind of file it is, then capture or pick it.
-Future<void> showAddDocumentFlow(BuildContext context, Resident r) async {
+/// Files that belong in Medical records on the Health tab.
+const medicalCategories = {
+  'Prescription',
+  'Lab / scan report',
+  'Hospital discharge',
+  'Medical papers',
+};
+
+/// Choose what kind of file it is, then capture or pick it. [only] limits
+/// the choice (e.g. to [medicalCategories] on the Health tab).
+Future<void> showAddDocumentFlow(BuildContext context, Resident r,
+    {Set<String>? only}) async {
   final category = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
@@ -43,7 +56,8 @@ Future<void> showAddDocumentFlow(BuildContext context, Resident r) async {
                 runSpacing: 8,
                 children: [
                   for (final (label, icon) in _categories)
-                    if (r.careType.isMinor || label != 'CWC order')
+                    if ((only == null || only.contains(label)) &&
+                        (r.careType.isMinor || label != 'CWC order'))
                       ActionChip(
                         avatar: Icon(icon, size: 18, color: AppColors.forest),
                         label: Text(label),
@@ -77,9 +91,14 @@ Future<void> showAddDocumentFlow(BuildContext context, Resident r) async {
 
 /// "Documents & media" on the profile — grouped by category.
 class DocumentsCard extends StatelessWidget {
-  const DocumentsCard({super.key, required this.resident});
+  const DocumentsCard(
+      {super.key, required this.resident, this.only, this.emptyText});
 
   final Resident resident;
+
+  /// Show only these categories.
+  final Set<String>? only;
+  final String? emptyText;
 
   Future<void> _confirmRemove(BuildContext context, Attachment a) async {
     final ok = await showDialog<bool>(
@@ -106,11 +125,15 @@ class DocumentsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final files = resident.attachments;
+    final files = [
+      for (final a in resident.attachments)
+        if (only == null || only!.contains(a.category)) a
+    ];
     if (files.isEmpty) {
-      return const SoftEmpty(
+      return SoftEmpty(
           icon: Icons.folder_open_outlined,
-          text: 'No documents yet. Add ID proof, referral letters or medical papers.');
+          text: emptyText ??
+              'No documents yet. Add ID proof, referral letters or medical papers.');
     }
     final byCategory = <String, List<Attachment>>{};
     for (final a in files) {

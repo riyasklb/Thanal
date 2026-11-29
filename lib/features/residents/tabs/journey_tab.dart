@@ -16,7 +16,8 @@ List<Widget> journeyTab(BuildContext context, Resident r) {
   final now = DateTime.now();
   final alerts = AppScope.of(context).store.alertsFor(r.id);
   final arrival = _Arrival.of(r);
-  final today = ResidentInsight.of(r, alerts, now);
+  final today = ResidentInsight.of(r, alerts, now,
+            givenToday: AppScope.of(context).care.givenToday(r, now));
   return [
     Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),

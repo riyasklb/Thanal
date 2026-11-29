@@ -45,7 +45,8 @@ List<Widget> overviewTab(BuildContext context, Resident r,
     Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
       child: InsightCard(
-        insight: ResidentInsight.of(r, alerts, now),
+        insight: ResidentInsight.of(r, alerts, now,
+            givenToday: AppScope.of(context).care.givenToday(r, now)),
         collapsedLines: 5,
       ),
     ),

@@ -36,6 +36,9 @@ enum AppRole {
   /// House overview: numbers, trends, what needs attention.
   bool get seesOverview => _admin;
 
+  /// Care today: medicine rounds, handover, hospital, appointments.
+  bool get seesCare => seesHealth;
+
   /// "Find anyone" across residents, donors and visitors they may see.
   bool get searchesPeople => this != staff;
 

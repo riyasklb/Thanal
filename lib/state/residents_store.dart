@@ -15,8 +15,16 @@ class ResidentsStore extends ChangeNotifier {
 
   final ResidentsApi api;
 
-  List<Resident> _items = const [];
-  List<Resident> get items => _items;
+  List<Resident> _all = const [];
+  List<Resident>? _active;
+
+  /// Everyone living in the home now (in hospital and on leave included).
+  List<Resident> get items =>
+      _active ??= [for (final r in _all) if (!r.hasLeft) r];
+
+  /// People who have left the home — kept for the record.
+  List<Resident> get former => [for (final r in _all) if (r.hasLeft) r]
+    ..sort((a, b) => (b.leftOn ?? b.admittedOn).compareTo(a.leftOn ?? a.admittedOn));
 
   bool loading = false;
   Object? error;
@@ -34,7 +42,7 @@ class ResidentsStore extends ChangeNotifier {
   Timer? _debounce;
 
   Resident? byId(String id) {
-    for (final r in _items) {
+    for (final r in _all) {
       if (r.id == id) return r;
     }
     return null;
@@ -57,7 +65,8 @@ class ResidentsStore extends ChangeNotifier {
     final ch = _live;
     _live = null;
     if (ch != null) api.unwatch(ch).catchError((_) {});
-    _items = const [];
+    _active = null;
+    _all = const [];
     _alerts = const [];
     _reviewed.clear();
     _celebrations.clear();
@@ -71,7 +80,8 @@ class ResidentsStore extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      _items = await api.listResidents();
+      _active = null;
+      _all = await api.listResidents();
       _loaded = true;
       analyse();
     } catch (e) {
@@ -82,10 +92,14 @@ class ResidentsStore extends ChangeNotifier {
     }
   }
 
+  /// Reload without spinners — after a change made elsewhere.
+  Future<void> refresh() => _quietReload();
+
   /// Reload without spinners, for live updates.
   Future<void> _quietReload() async {
     try {
-      _items = await api.listResidents();
+      _active = null;
+      _all = await api.listResidents();
       _loaded = true;
       error = null;
       analyse();
@@ -98,7 +112,7 @@ class ResidentsStore extends ChangeNotifier {
   /// Checks every resident's records for things that need attention.
   void analyse() {
     final now = DateTime.now();
-    _alerts = [for (final r in _items) ...AlertEngine.analyse(r, now)]
+    _alerts = [for (final r in items) ...AlertEngine.analyse(r, now)]
       ..sort((a, b) => a.severity.rank.compareTo(b.severity.rank));
   }
 
@@ -136,7 +150,7 @@ class ResidentsStore extends ChangeNotifier {
   /// Residents with a birthday in the next [days] days, soonest first.
   List<Resident> upcomingBirthdays([int days = 60]) {
     final now = DateTime.now();
-    return _items.where((r) => r.daysToBirthday(now) <= days).toList()
+    return items.where((r) => r.daysToBirthday(now) <= days).toList()
       ..sort((a, b) => a.daysToBirthday(now).compareTo(b.daysToBirthday(now)));
   }
 
@@ -158,17 +172,17 @@ class ResidentsStore extends ChangeNotifier {
 
   // ----------------------------------------------------------------- Counts
 
-  int count(ResidentStatus s) => _items.where((r) => r.status == s).length;
+  int count(ResidentStatus s) => items.where((r) => r.status == s).length;
 
   // ----------------------------------------------------------------- Visits
 
   List<(Resident, Visit)> get visitsInProgress => [
-        for (final r in _items)
+        for (final r in _all)
           if (r.activeVisit != null) (r, r.activeVisit!),
       ];
 
   List<(Resident, Visit)> visitsOn(DateTime day) => [
-        for (final r in _items)
+        for (final r in _all)
           for (final v in r.visits)
             if (v.checkIn.year == day.year &&
                 v.checkIn.month == day.month &&
@@ -186,9 +200,11 @@ class ResidentsStore extends ChangeNotifier {
       final id = updated.id;
       audit?.call(action, 'Resident ••${id.substring(id.length - 4)}');
     }
-    _items = [for (final r in _items) r.id == updated.id ? updated : r];
-    if (!_items.any((r) => r.id == updated.id)) {
-      _items = [..._items, updated]
+    _active = null;
+    _all = [for (final r in _all) r.id == updated.id ? updated : r];
+    if (!_all.any((r) => r.id == updated.id)) {
+      _active = null;
+      _all = [..._all, updated]
         ..sort((a, b) => a.fullName.compareTo(b.fullName));
     }
     _reanalyse(updated);
@@ -257,6 +273,47 @@ class ResidentsStore extends ChangeNotifier {
 
   Future<Resident> recordVitals(String id, Vitals v) =>
       _apply(api.recordVitals(id, v), 'Recorded vitals');
+
+  /// Adds or changes a medicine. A [prescription] photo, if given, is
+  /// filed under Medical records and linked to the medicine.
+  Future<Resident> saveMedicine(String id, MedicinePlan m,
+      {Attachment? prescription}) async {
+    var plan = m;
+    if (prescription != null) {
+      final before = {for (final a in byId(id)?.attachments ?? const <Attachment>[]) a.id};
+      final withDoc = await addAttachments(id, [prescription]);
+      final doc = withDoc.attachments
+          .where((a) => !before.contains(a.id))
+          .lastOrNull;
+      if (doc != null) plan = plan.copyWith(prescriptionDocId: () => doc.id);
+    }
+    return _apply(api.saveMedicine(id, plan),
+        m.isNew ? 'Started a medicine' : 'Changed a medicine');
+  }
+
+  Future<Resident> stopMedicine(String id, String medicineId,
+          {String reason = ''}) =>
+      _apply(api.stopMedicine(id, medicineId, reason: reason),
+          'Stopped a medicine');
+
+  Future<Resident> restartMedicine(String id, String medicineId) =>
+      _apply(api.stopMedicine(id, medicineId, restart: true),
+          'Restarted a medicine');
+
+  Future<Resident> saveHealthDetails(
+    String id, {
+    required List<String> allergies,
+    required String diet,
+    required Mobility mobility,
+    required String bloodGroup,
+  }) =>
+      _apply(
+          api.saveHealthDetails(id,
+              allergies: allergies,
+              diet: diet,
+              mobility: mobility,
+              bloodGroup: bloodGroup),
+          'Updated health details');
 
   Future<Resident> addNote(String id, String text) =>
       _apply(api.addNote(id, text), 'Added care note');

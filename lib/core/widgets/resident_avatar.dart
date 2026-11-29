@@ -47,6 +47,7 @@ class ResidentAvatar extends StatelessWidget {
       ResidentStatus.present => r.activeVisit != null ? AppColors.gold : null,
       ResidentStatus.hospital => AppColors.attention,
       ResidentStatus.leave => AppColors.info,
+      ResidentStatus.left => AppColors.muted,
     };
     return Stack(
       clipBehavior: Clip.none,

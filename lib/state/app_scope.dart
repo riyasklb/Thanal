@@ -8,6 +8,8 @@ import 'auth_store.dart';
 import 'guests_store.dart';
 import 'profile_store.dart';
 import 'residents_store.dart';
+import 'care_store.dart';
+import '../data/care/care_api.dart';
 import 'staff_store.dart';
 
 /// App-wide state: residents (via [ResidentsStore] over Supabase),
@@ -29,6 +31,10 @@ class AppState extends ChangeNotifier {
         quick = quick ?? QuickSignIn(),
         profile = profile ?? ProfileStore() {
     this.store.addListener(notifyListeners);
+    care.addListener(notifyListeners);
+    care.audit = this.auth.log;
+    care.whoAmI = () => this.auth.current?.name ?? '';
+    care.onResidentsChanged = this.store.refresh;
     this.guests.addListener(notifyListeners);
     this.staff.addListener(notifyListeners);
     this.auth.addListener(notifyListeners);
@@ -58,9 +64,11 @@ class AppState extends ChangeNotifier {
       staff.clear();
       guests.stop();
       store.stop();
+      care.stop();
     } else {
       guests.start();
       store.start();
+      if (auth.role.seesHealth) care.start();
       profile.start(id);
       // Logins show staff photos, so refresh them once the list is in.
       staff.load().then((_) {
@@ -86,6 +94,9 @@ class AppState extends ChangeNotifier {
 
   final CareRepository repository;
   final ResidentsStore store;
+
+  /// Daily care: medicine record, stock, hospital, appointments, handover.
+  late final CareStore care = CareStore(CareApi(store.api));
 
   /// Guests, donors, sponsors and groups visiting the house.
   final GuestsStore guests;
@@ -130,6 +141,8 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     store.removeListener(notifyListeners);
+    care.removeListener(notifyListeners);
+    care.dispose();
     guests.removeListener(notifyListeners);
     staff.removeListener(notifyListeners);
     auth.removeListener(notifyListeners);

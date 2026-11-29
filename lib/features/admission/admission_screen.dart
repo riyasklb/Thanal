@@ -789,7 +789,7 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
         AppTextField(
           label: 'Allergies',
           hint: 'Leave empty if none known',
-          helper: 'Separate with commas. Shown in red wherever medicines are given.',
+          helper: 'Medicines or foods that cause a reaction, separated by commas. Shown in red wherever medicines are given.',
           controller: _ctl('allergy', d.allergies),
           onChanged: (v) => d.allergies = v,
         ),
@@ -797,7 +797,7 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
         AppTextField(
           label: 'Medicines they are taking',
           hint: 'Name and dose, if known',
-          helper: 'Tip: photograph the prescription in the next step.',
+          helper: 'A quick note for now. After admission, add each one with its times on the Health tab so it shows in the rounds. Photograph the prescription in the next step.',
           controller: _ctl('meds', d.medicines),
           maxLines: 2,
           onChanged: (v) => d.medicines = v,

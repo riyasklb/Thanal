@@ -26,7 +26,8 @@ enum _Filter {
   attention('Needs attention', Icons.auto_awesome_rounded),
   visiting('Visitor here', Icons.people_alt_outlined),
   birthdays('Birthdays', Icons.cake_outlined),
-  away('Away', Icons.local_hospital_outlined);
+  away('Away', Icons.local_hospital_outlined),
+  former('Former residents', Icons.history_rounded);
 
   const _Filter(this.label, this.icon);
 
@@ -82,7 +83,8 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
       return null;
     }
 
-    final results = store.items.where((r) {
+    final results =
+        (_filter == _Filter.former ? store.former : store.items).where((r) {
       if (_care != null && r.careType != _care) return false;
       if (q.isNotEmpty &&
           !r.fullName.toLowerCase().contains(q) &&
@@ -97,6 +99,7 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
         _Filter.visiting => r.activeVisit != null,
         _Filter.birthdays => r.daysToBirthday(now) <= 30,
         _Filter.away => r.status != ResidentStatus.present,
+        _Filter.former => true,
       };
     }).toList()
       ..sort((a, b) {
@@ -322,7 +325,18 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
                   child: Padding(
                     padding: EdgeInsets.only(
                         bottom: FloatingNavBar.occupiedHeight(context)),
-                    child: EmptyState(
+                    child: _filter == _Filter.former &&
+                            _search.text.trim().isEmpty
+                        ? EmptyState(
+                            icon: Icons.history_rounded,
+                            title: 'No former residents',
+                            message:
+                                'When someone leaves the home, their full record is kept here.',
+                            actionLabel: 'Show everyone',
+                            onAction: () =>
+                                setState(() => _filter = _Filter.all),
+                          )
+                        : EmptyState(
                       icon: Icons.person_search_outlined,
                       title: 'No residents found',
                       message: 'Try another name, ID or room, or clear filters.',

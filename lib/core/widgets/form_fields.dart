@@ -286,6 +286,7 @@ class OptionCard extends StatelessWidget {
     required this.accent,
     required this.selected,
     required this.onTap,
+    this.horizontal = false,
   });
 
   final String title;
@@ -295,6 +296,9 @@ class OptionCard extends StatelessWidget {
   final Color accent;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Icon beside the text instead of above it — for lists of choices.
+  final bool horizontal;
 
   @override
   Widget build(BuildContext context) {
@@ -316,7 +320,36 @@ class OptionCard extends StatelessWidget {
               width: selected ? 1.6 : 1,
             ),
           ),
-          child: Column(
+          child: horizontal
+              ? Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration:
+                          BoxDecoration(color: tint, shape: BoxShape.circle),
+                      child: Icon(icon, size: 22, color: accent),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: text.titleSmall),
+                          const SizedBox(height: 2),
+                          Text(subtitle,
+                              style: text.bodySmall,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis),
+                        ],
+                      ),
+                    ),
+                    if (selected)
+                      const Icon(Icons.check_circle_rounded,
+                          color: AppColors.primary, size: 22),
+                  ],
+                )
+              : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(

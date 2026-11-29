@@ -29,8 +29,13 @@ class MonogramAvatar extends StatelessWidget {
   final bool ring;
 
   String get _initials {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return '?';
+    // Only words that start with a letter — skips "[note]", "(2)", "-".
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty && RegExp(r'^\p{L}', unicode: true).hasMatch(w))
+        .toList();
+    if (parts.isEmpty) return '?';
     final first = parts.first[0];
     final last = parts.length > 1 ? parts.last[0] : '';
     return (first + last).toUpperCase();

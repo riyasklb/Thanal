@@ -10,6 +10,7 @@ import '../../data/auth/app_role.dart';
 import '../../state/app_scope.dart';
 import '../donors/donors_screen.dart';
 import '../overview/overview_screen.dart';
+import '../care/care_today_screen.dart';
 import '../search/global_search_screen.dart';
 import '../home/presentation/home_screen.dart';
 import '../more/more_screen.dart';
@@ -149,6 +150,14 @@ class _AppShellState extends State<AppShell> {
               icon: Icons.insights_outlined,
               activeIcon: Icons.insights_rounded),
           open: (c) => OverviewScreen.open(c, fromMenu: true),
+        ),
+      if (role.seesCare)
+        _SideEntry(
+          const SideNavItem(
+              label: 'Care',
+              icon: Icons.medical_services_outlined,
+              activeIcon: Icons.medical_services_rounded),
+          open: (c) => CareTodayScreen.open(c, fromMenu: true),
         ),
       if (role.searchesPeople)
         _SideEntry(

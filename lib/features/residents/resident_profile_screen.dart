@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/utils/formatters.dart';
 import '../../core/widgets/pressable.dart';
 import '../../core/widgets/resident_avatar.dart';
 import '../../data/models.dart';
@@ -15,6 +16,7 @@ import 'sheets/visitor_sheets.dart';
 import 'tabs/health_tab.dart';
 import 'tabs/overview_tab.dart';
 import 'tabs/journey_tab.dart';
+import '../care/care_sheets.dart';
 import 'tabs/timeline_tab.dart';
 import 'tabs/visitors_tab.dart';
 import 'widgets/profile_parts.dart';
@@ -159,12 +161,21 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
                   onTap: () => Navigator.of(context).maybePop(),
                 ),
               const Spacer(),
-              if (AppScope.of(context).auth.role.seesHealth)
-              _CircleIcon(
-                icon: Icons.edit_note_rounded,
-                label: 'Add care note',
-                onTap: () => showAddNoteSheet(context, r),
-              ),
+              if (health && !r.hasLeft) ...[
+                _CircleIcon(
+                  icon: Icons.edit_note_rounded,
+                  label: 'Add care note',
+                  onTap: () => showAddNoteSheet(context, r),
+                ),
+                const SizedBox(width: 8),
+              ],
+              if (health)
+                _CircleIcon(
+                  key: const ValueKey('care-actions'),
+                  icon: Icons.more_horiz_rounded,
+                  label: 'Care actions',
+                  onTap: () => showResidentCareActions(context, r),
+                ),
             ],
           ),
           ResidentAvatar(
@@ -222,7 +233,12 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
                 ),
             ],
           ),
+          if (r.hasLeft) ...[
+            const SizedBox(height: 14),
+            _LeftBanner(resident: r),
+          ],
           const SizedBox(height: 16),
+          if (!r.hasLeft)
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
@@ -315,7 +331,8 @@ class _QuickAction extends StatelessWidget {
 }
 
 class _CircleIcon extends StatelessWidget {
-  const _CircleIcon({required this.icon, required this.label, required this.onTap});
+  const _CircleIcon(
+      {super.key, required this.icon, required this.label, required this.onTap});
 
   final IconData icon;
   final String label;
@@ -453,4 +470,61 @@ class _TabsDelegate extends SliverPersistentHeaderDelegate {
       old.index != index ||
       old.topInset != topInset ||
       old.badges.toString() != badges.toString();
+}
+
+
+/// Shown on the profile of someone who has left the home.
+class _LeftBanner extends StatelessWidget {
+  const _LeftBanner({required this.resident});
+  final Resident resident;
+
+  static const _labels = {
+    'family': 'Went home with family',
+    'transferred': 'Moved to another home or hospital',
+    'recovered': 'Discharged — living on their own',
+    'passed': 'Passed away',
+    'absconded': 'Left without telling us',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final r = resident;
+    final passed = r.exitKind == 'passed';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: passed ? AppColors.charcoal : AppColors.neutralSoft,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Row(
+        children: [
+          Icon(passed ? Icons.local_florist_outlined : Icons.logout_rounded,
+              color: passed ? AppColors.sun : AppColors.textSecondary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_labels[r.exitKind] ?? 'Left the home',
+                    style: text.titleSmall?.copyWith(
+                        color: passed ? AppColors.ivory : AppColors.charcoal)),
+                Text(
+                  [
+                    if (r.leftOn != null) Formatters.fullDate(r.leftOn!),
+                    if (r.exitNotes.isNotEmpty) r.exitNotes,
+                  ].join(' · '),
+                  style: text.bodySmall?.copyWith(
+                      color: passed
+                          ? AppColors.ivory.withValues(alpha: 0.8)
+                          : AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -11,6 +11,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/monogram_avatar.dart';
 import '../../core/widgets/pressable.dart';
+import '../../data/care/care_models.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
 import '../admission/admission_widgets.dart';
@@ -60,10 +61,15 @@ enum DoseStatus {
 /// Allergies are shown on every card; residents away from the home are
 /// separated so their doses are never marked by mistake.
 class MedicationRoundScreen extends StatefulWidget {
-  const MedicationRoundScreen({super.key});
+  const MedicationRoundScreen({super.key, this.slot});
 
-  static Future<void> open(BuildContext context) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const ReadableWidth(child: MedicationRoundScreen())));
+  /// Round to open; defaults to the one happening now.
+  final RoundSlot? slot;
+
+  static Future<void> open(BuildContext context, {RoundSlot? slot}) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) =>
+              ReadableWidth(child: MedicationRoundScreen(slot: slot))));
 
   @override
   State<MedicationRoundScreen> createState() => _MedicationRoundScreenState();
@@ -71,15 +77,24 @@ class MedicationRoundScreen extends StatefulWidget {
 
 class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
   late final AppState _app = AppScope.read(context);
-  RoundSlot _slot = RoundSlot.now();
+  late RoundSlot _slot = widget.slot ?? RoundSlot.now();
   bool _pendingOnly = false;
-  final _status = <String, DoseStatus>{};
 
-  String _key(Resident r, int i) => '${r.id}|${_slot.name}|$i';
+  DateTime get _today {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
 
-  DoseStatus _statusOf(Resident r, int i) =>
-      _status[_key(r, i)] ??
-      (r.medications[i].given ? DoseStatus.given : DoseStatus.pending);
+  /// Saved for everyone: what was recorded for this dose today.
+  DoseRecord? _recordOf(Resident r, int i) =>
+      _app.care.dose(r.id, _today, r.medications[i]);
+
+  DoseStatus _statusOf(Resident r, int i) {
+    final rec = _recordOf(r, i);
+    return rec == null
+        ? DoseStatus.pending
+        : DoseStatus.values.byName(rec.state.name);
+  }
 
   List<(Resident, List<int>)> _entries({required bool present}) {
     final out = <(Resident, List<int>)>[];
@@ -96,7 +111,12 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
 
   void _set(Resident r, int i, DoseStatus s) {
     HapticFeedback.selectionClick();
-    setState(() => _status[_key(r, i)] = s);
+    _app.care
+        .markDose(r, r.medications[i],
+            s == DoseStatus.pending ? null : DoseState.values.byName(s.name))
+        .catchError((Object e) {
+      showToast('$e', title: 'Not saved', tone: ToastTone.error);
+    });
   }
 
   void _toggle(Resident r, int i) {
@@ -214,13 +234,18 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
         },
       );
       if (go != true || !mounted) return;
-      for (final (r, idx) in entries) {
-        for (final i in idx) {
-          if (_statusOf(r, i) == DoseStatus.pending) {
-            _status[_key(r, i)] = DoseStatus.missed;
-          }
-        }
+      try {
+        await Future.wait([
+          for (final (r, idx) in entries)
+            for (final i in idx)
+              if (_statusOf(r, i) == DoseStatus.pending)
+                _app.care.markDose(r, r.medications[i], DoseState.missed),
+        ]);
+      } catch (e) {
+        if (mounted) showToast('$e', title: 'Not saved', tone: ToastTone.error);
+        return;
       }
+      if (!mounted) return;
     }
     final c = _counts(entries);
     HapticFeedback.mediumImpact();
@@ -236,6 +261,7 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppScope.of(context); // rebuild when doses change on any tablet
     final text = Theme.of(context).textTheme;
     final entries = _entries(present: true);
     final away = _entries(present: false);
@@ -309,7 +335,7 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                                '${entries.length} residents',
+                                entries.length == 1 ? '1 resident' : '${entries.length} residents',
                                 style: text.titleLarge),
                           ),
                           _HomeChip(
@@ -350,6 +376,7 @@ class _MedicationRoundScreenState extends State<MedicationRoundScreen> {
                             resident: r,
                             indexes: idx,
                             statusOf: (i) => _statusOf(r, i),
+                            recordOf: (i) => _recordOf(r, i),
                             onToggle: (i) => _toggle(r, i),
                             onMore: (i) => _chooseStatus(r, i),
                           );
@@ -581,6 +608,7 @@ class _ResidentDoses extends StatelessWidget {
     required this.resident,
     required this.indexes,
     required this.statusOf,
+    required this.recordOf,
     required this.onToggle,
     required this.onMore,
   });
@@ -588,6 +616,7 @@ class _ResidentDoses extends StatelessWidget {
   final Resident resident;
   final List<int> indexes;
   final DoseStatus Function(int) statusOf;
+  final DoseRecord? Function(int) recordOf;
   final ValueChanged<int> onToggle;
   final ValueChanged<int> onMore;
 
@@ -659,6 +688,7 @@ class _ResidentDoses extends StatelessWidget {
             _DoseRow(
               med: r.medications[i],
               status: statusOf(i),
+              record: recordOf(i),
               onTap: () => onToggle(i),
               onMore: () => onMore(i),
             ),
@@ -676,10 +706,14 @@ class _DoseRow extends StatelessWidget {
     required this.status,
     required this.onTap,
     required this.onMore,
+    this.record,
   });
 
   final Medication med;
   final DoseStatus status;
+
+  /// Who recorded it and when.
+  final DoseRecord? record;
   final VoidCallback onTap;
   final VoidCallback onMore;
 
@@ -717,7 +751,26 @@ class _DoseRow extends StatelessWidget {
                               : null,
                           decorationColor: AppColors.muted,
                         )),
-                    Text(med.dose, style: text.bodySmall),
+                    Text(
+                        [
+                          if (med.dose.isNotEmpty) med.dose,
+                          if (med.form != MedicineForm.tablet) med.form.label,
+                        ].join(' · '),
+                        style: text.bodySmall),
+                    if (med.instructions.isNotEmpty)
+                      Text(med.instructions,
+                          style: text.bodySmall?.copyWith(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.goldDeep)),
+                    if (record != null)
+                      Text(
+                        '${record!.state.label}'
+                        '${record!.byName.isEmpty ? '' : ' by ${record!.byName.split(' ').first}'}'
+                        '${record!.at == null ? '' : ' · ${Formatters.time(record!.at!)}'}',
+                        style: text.bodySmall?.copyWith(
+                            fontSize: 11.5, color: status.color),
+                      ),
                   ],
                 ),
               ),

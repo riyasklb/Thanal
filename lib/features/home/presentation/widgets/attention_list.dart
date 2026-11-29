@@ -14,6 +14,7 @@ class AttentionList extends StatelessWidget {
   final ValueChanged<AttentionItem> onTap;
 
   static String actionLabel(AttentionItem item) {
+    if (item.actionLabel case final l?) return l;
     if (item.action == AttentionAction.medicationRound) return 'Start';
     if (item.residentId != null) return 'View';
     return 'Check';

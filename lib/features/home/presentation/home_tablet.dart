@@ -338,6 +338,7 @@ class _Hero extends StatelessWidget {
             child: Row(
               children: [
                 _RoundButton(
+                  key: const ValueKey('home-bell'),
                   onTap: onNotifications,
                   semanticLabel: unreadCount > 0
                       ? 'Notifications, $unreadCount need attention'
@@ -460,7 +461,10 @@ class _HeroCurve extends CustomClipper<Path> {
 
 class _RoundButton extends StatelessWidget {
   const _RoundButton(
-      {required this.child, required this.onTap, required this.semanticLabel});
+      {super.key,
+      required this.child,
+      required this.onTap,
+      required this.semanticLabel});
 
   final Widget child;
   final VoidCallback onTap;

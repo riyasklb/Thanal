@@ -14,6 +14,7 @@ import '../../../core/widgets/floating_nav_bar.dart';
 import '../../../data/care_repository.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
+import '../shift_notices.dart';
 import '../../donors/donors_screen.dart';
 import '../../gallery/gallery_screen.dart';
 import '../../medication/medication_round_screen.dart';
@@ -97,7 +98,20 @@ class _HomeContent extends StatelessWidget {
         facebookUrl: CareRepository.ourHomeVideoUrl,
       );
 
-  void _openAttention(BuildContext context, List<AttentionItem> items) {
+  void _openAttention(BuildContext context, List<AttentionItem> _) {
+    void go(BuildContext sheet, AttentionItem item) {
+      Navigator.pop(sheet);
+      if (item.open case final open?) {
+        open(context);
+      } else if (item.residentId != null) {
+        widget.onOpenResident(item.residentId!);
+      } else if (item.action == AttentionAction.medicationRound) {
+        MedicationRoundScreen.open(context);
+      } else {
+        showSoon(context, item.title);
+      }
+    }
+
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -107,41 +121,63 @@ class _HomeContent extends StatelessWidget {
         borderRadius:
             BorderRadius.vertical(top: Radius.circular(AppRadius.xxl)),
       ),
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.gutter, 0, AppSpacing.gutter, 4),
-                child: Text('Needs your attention',
-                    style: AppTypography.serif(24)),
+      builder: (sheet) {
+        // Rebuilt from live records, so it updates while open.
+        final items = shiftNotices(AppScope.of(sheet), DateTime.now());
+        final now = [for (final i in items) if (i.urgency != Urgency.upcoming) i];
+        final later = [for (final i in items) if (i.urgency == Urgency.upcoming) i];
+        final text = Theme.of(sheet).textTheme;
+        Widget label(String t) => Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.gutter, AppSpacing.md, AppSpacing.gutter, 8),
+              child: Text(t.toUpperCase(),
+                  style: text.labelSmall?.copyWith(color: AppColors.goldDeep)),
+            );
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(sheet).height * 0.85),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.gutter, 0, AppSpacing.gutter, 4),
+                    child: Text('Needs your attention',
+                        style: AppTypography.serif(24)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.gutter),
+                    child: Text(
+                        items.isEmpty
+                            ? 'Nothing for you right now'
+                            : [
+                                if (now.isNotEmpty) '${now.length} need${now.length == 1 ? 's' : ''} you now',
+                                if (later.isNotEmpty) '${later.length} coming up',
+                              ].join(' · '),
+                        style: text.bodyMedium),
+                  ),
+                  if (items.isEmpty) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    AttentionList(items: const [], onTap: (_) {}),
+                  ],
+                  if (now.isNotEmpty) ...[
+                    label('Needs doing now'),
+                    AttentionList(items: now, onTap: (i) => go(sheet, i)),
+                  ],
+                  if (later.isNotEmpty) ...[
+                    label('Coming up'),
+                    AttentionList(items: later, onTap: (i) => go(sheet, i)),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                ],
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.gutter, 0, AppSpacing.gutter, AppSpacing.md),
-                child: Text('${items.length} things for your shift',
-                    style: Theme.of(sheet).textTheme.bodyMedium),
-              ),
-              AttentionList(
-                items: items,
-                onTap: (item) {
-                  Navigator.pop(sheet);
-                  if (item.residentId != null) {
-                    widget.onOpenResident(item.residentId!);
-                  } else if (item.action == AttentionAction.medicationRound) {
-                    MedicationRoundScreen.open(context);
-                  } else {
-                    showSoon(context, item.title);
-                  }
-                },
-              ),
-              const SizedBox(height: AppSpacing.lg),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -165,11 +201,9 @@ class _HomeContent extends StatelessWidget {
       onLeave: app.store.count(ResidentStatus.leave),
     );
     final topInset = MediaQuery.paddingOf(context).top;
-    // Health alerts are for nurses and managers, not the front desk.
-    final attention = repo
-        .attention()
-        .where((_) => app.auth.role.seesHealth)
-        .toList();
+    // Built from the live records, for this person's role.
+    final attention = shiftNotices(app, DateTime.now());
+    final unread = noticeCount(attention);
 
     if (Breakpoints.useSidebar(context)) {
       final role = app.auth.role;
@@ -183,7 +217,7 @@ class _HomeContent extends StatelessWidget {
         place: house.place,
         firstName: firstName,
         photo: photo,
-        unreadCount: attention.length,
+        unreadCount: unread,
         heroImage: CareRepository.heroImageUrl,
         stats: [
           TabletStat(
@@ -248,7 +282,7 @@ class _HomeContent extends StatelessWidget {
           userName: firstName,
           houseName: house.name,
           place: house.place,
-          unreadCount: attention.length,
+          unreadCount: unread,
           photo: photo,
           onNotifications: () => _openAttention(context, attention),
           onSearch: AppScope.of(context).auth.role.searchesPeople

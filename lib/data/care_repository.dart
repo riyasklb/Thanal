@@ -191,49 +191,6 @@ class CareRepository {
     onLeave: 6,
   );
 
-  // ---------------------------------------------------------------- Today
-
-  List<AttentionItem> attention() => const [
-        AttentionItem(
-          title: 'Doctor review overdue',
-          detail: 'Thankamma P. · Palliative ward',
-          urgency: Urgency.overdue,
-          icon: Icons.medical_services_outlined,
-          when: '2 days',
-          residentId: 'GB-P-0318',
-        ),
-        AttentionItem(
-          title: 'Evening medication round',
-          detail: 'Palliative ward · 143 residents',
-          urgency: Urgency.today,
-          icon: Icons.medication_outlined,
-          when: '8:00 PM',
-          action: AttentionAction.medicationRound,
-        ),
-        AttentionItem(
-          title: 'Sugar check before dinner',
-          detail: 'Elders’ block · 38 residents',
-          urgency: Urgency.today,
-          icon: Icons.bloodtype_outlined,
-          when: '6:30 PM',
-        ),
-        AttentionItem(
-          title: 'CWC review hearing',
-          detail: 'Ananya R. · Child Welfare Committee',
-          urgency: Urgency.upcoming,
-          icon: Icons.gavel_rounded,
-          when: 'In 3 days',
-          residentId: 'GB-C-0142',
-        ),
-        AttentionItem(
-          title: 'Low stock: adult diapers',
-          detail: 'Stores · about 4 days left',
-          urgency: Urgency.upcoming,
-          icon: Icons.inventory_2_outlined,
-          when: 'This week',
-        ),
-      ];
-
   List<ScheduleEvent> todaySchedule() {
     DateTime t(int h, int m) =>
         DateTime(_now.year, _now.month, _now.day, h, m);

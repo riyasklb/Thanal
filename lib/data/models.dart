@@ -785,6 +785,8 @@ class AttentionItem {
     required this.when,
     this.residentId,
     this.action,
+    this.actionLabel,
+    this.open,
   });
 
   final String title;
@@ -794,6 +796,12 @@ class AttentionItem {
   final String when;
   final String? residentId;
   final AttentionAction? action;
+
+  /// The button's word: Start, Update, Back home, Count…
+  final String? actionLabel;
+
+  /// Opens the screen where it gets done.
+  final void Function(BuildContext context)? open;
 }
 
 enum EventKind {

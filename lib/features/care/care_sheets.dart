@@ -12,6 +12,7 @@ import '../../core/widgets/resident_avatar.dart';
 import '../../core/widgets/toast.dart';
 import '../../data/care/care_models.dart';
 import '../../data/models.dart';
+import '../rooms/room_chooser.dart';
 import '../../state/app_scope.dart';
 
 // ================================================================ shared
@@ -1067,6 +1068,13 @@ Future<void> showResidentCareActions(BuildContext context, Resident r) {
                   'At ${trip.hospital} · ${trip.daysAway(DateTime.now())} days',
                   () => showBackFromHospitalSheet(context, r, trip),
                   key: const ValueKey('action-back')),
+            item(Icons.bed_outlined, AppColors.forest,
+                r.roomId == null ? 'Give a bed' : 'Move to another room',
+                r.roomId == null
+                    ? 'Choose a room with a free bed'
+                    : 'Now in ${r.room}',
+                () => showMoveSheet(context, r),
+                key: const ValueKey('action-move')),
             item(Icons.event_available_outlined, AppColors.info,
                 'Book an appointment', 'Doctor, test, therapy',
                 () => showAppointmentSheet(context, resident: r),

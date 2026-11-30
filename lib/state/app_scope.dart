@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../data/admission_draft.dart';
 import '../data/care_repository.dart';
 import '../data/models.dart';
+import '../data/rooms/room.dart';
 import 'quick_sign_in.dart';
 import 'auth_store.dart';
 import 'guests_store.dart';
@@ -10,6 +11,7 @@ import 'profile_store.dart';
 import 'residents_store.dart';
 import 'care_store.dart';
 import '../data/care/care_api.dart';
+import 'rooms_store.dart';
 import 'staff_store.dart';
 import 'team_store.dart';
 
@@ -38,6 +40,10 @@ class AppState extends ChangeNotifier {
     care.audit = this.auth.log;
     care.whoAmI = () => this.auth.current?.name ?? '';
     care.onResidentsChanged = this.store.refresh;
+    rooms.addListener(notifyListeners);
+    rooms.audit = this.auth.log;
+    rooms.dbIdOf = this.store.api.dbId;
+    rooms.onResidentsChanged = this.store.refresh;
     this.guests.addListener(notifyListeners);
     this.staff.addListener(notifyListeners);
     this.auth.addListener(notifyListeners);
@@ -71,9 +77,11 @@ class AppState extends ChangeNotifier {
       guests.stop();
       store.stop();
       care.stop();
+      rooms.stop();
     } else {
       guests.start();
       store.start();
+      if (auth.role.seesResidents) rooms.start();
       if (auth.role.seesHealth) care.start();
       profile.start(id);
       team.start(id, auth.role);
@@ -104,6 +112,12 @@ class AppState extends ChangeNotifier {
 
   /// Daily care: medicine record, stock, hospital, appointments, handover.
   late final CareStore care = CareStore(CareApi(store.api));
+
+  /// Rooms & beds: dormitories, rooms, care rooms and other spaces.
+  final RoomsStore rooms = RoomsStore();
+
+  /// Every room with who sleeps in it, and the free-bed totals.
+  BedBoard get beds => BedBoard(rooms.rooms, residents);
 
   /// Guests, donors, sponsors and groups visiting the house.
   final GuestsStore guests;
@@ -153,6 +167,8 @@ class AppState extends ChangeNotifier {
     store.removeListener(notifyListeners);
     care.removeListener(notifyListeners);
     care.dispose();
+    rooms.removeListener(notifyListeners);
+    rooms.dispose();
     guests.removeListener(notifyListeners);
     staff.removeListener(notifyListeners);
     auth.removeListener(notifyListeners);

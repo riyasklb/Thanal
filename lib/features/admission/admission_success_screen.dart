@@ -59,9 +59,11 @@ class AdmissionSuccessScreen extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                inHospital
-                    ? '${resident.displayName} is registered. Their bed in ${resident.room} is kept while they are in hospital.'
-                    : '${resident.displayName} is now settled in ${resident.room}.',
+                resident.roomId == null
+                    ? '${resident.displayName} is registered. Choose their bed in Rooms & beds when you’re ready.'
+                    : inHospital
+                        ? '${resident.displayName} is registered. Their bed in ${resident.room} is kept while they are in hospital.'
+                        : '${resident.displayName} is now settled in ${resident.room}.',
                 style: text.bodyLarge,
                 textAlign: TextAlign.center,
               ),

@@ -19,6 +19,7 @@ import '../donors/donors_screen.dart';
 import '../visitors/visitor_records_screen.dart';
 import '../overview/overview_screen.dart';
 import '../care/care_today_screen.dart';
+import '../rooms/rooms_screen.dart';
 import '../search/global_search_screen.dart';
 import '../onboarding/welcome_tour.dart';
 import '../profile/my_profile_screen.dart';
@@ -50,6 +51,8 @@ class _Module {
 
 const _groups = <(String, List<_Module>)>[
   ('Care', [
+    _Module('Rooms & beds', 'Dormitories, free beds, who sleeps where',
+        Icons.bedroom_parent_outlined, AppColors.sand, AppColors.goldDeep),
     _Module('Care today', 'Medicine rounds, hospital, appointments',
         Icons.medical_services_outlined, AppColors.sage, AppColors.forest,
         _Needs.health),
@@ -555,6 +558,7 @@ class _ModuleRow extends StatelessWidget {
         'Visitor records' => VisitorRecordsScreen.open(context),
         'House overview' => OverviewScreen.open(context),
         'Care today' => CareTodayScreen.open(context),
+        'Rooms & beds' => RoomsScreen.open(context),
         'Find anyone' => GlobalSearchScreen.open(context),
         'Donations & Sponsors' => DonorsScreen.open(context),
         'Staff' => StaffScreen.open(context),

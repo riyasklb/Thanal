@@ -14,6 +14,7 @@ import '../donors/donors_screen.dart';
 import '../overview/overview_screen.dart';
 import '../../data/care/care_models.dart' show handoverEnabled;
 import '../care/care_today_screen.dart';
+import '../rooms/rooms_screen.dart';
 import '../search/global_search_screen.dart';
 import '../home/presentation/home_screen.dart';
 import '../more/more_screen.dart';
@@ -200,6 +201,14 @@ class _AppShellState extends State<AppShell> {
           open: (c) => GlobalSearchScreen.open(c, fromMenu: true),
         ),
       if (tabs.contains(_Tab.residents)) tab(_Tab.residents),
+      if (role.seesRooms)
+        _SideEntry(
+          const SideNavItem(
+              label: 'Rooms',
+              icon: Icons.bedroom_parent_outlined,
+              activeIcon: Icons.bedroom_parent_rounded),
+          open: (c) => RoomsScreen.open(c, fromMenu: true),
+        ),
       if (tabs.contains(_Tab.visitors))
         tab(_Tab.visitors)
       else if (role.seesVisitors)

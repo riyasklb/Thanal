@@ -17,6 +17,7 @@ import '../admission/admission_screen.dart';
 import '../alerts/alert_card.dart';
 import '../alerts/alerts_screen.dart';
 import '../birthdays/birthdays_screen.dart';
+import '../rooms/rooms_screen.dart';
 import '../visitors/visitors_screen.dart';
 import 'resident_profile_screen.dart';
 import 'widgets/resident_tile.dart';
@@ -203,6 +204,14 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
                         ],
                       ),
                     ),
+                    _HeaderButton(
+                      key: const ValueKey('residents-rooms'),
+                      icon: Icons.bedroom_parent_outlined,
+                      label: 'Rooms & beds',
+                      badge: AppScope.of(context).beds.needsBed.length,
+                      onTap: () => RoomsScreen.open(context),
+                    ),
+                    const SizedBox(width: 8),
                     _HeaderButton(
                       icon: Icons.badge_outlined,
                       label: 'Visitors',

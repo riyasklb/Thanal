@@ -531,9 +531,20 @@ class Resident {
     this.leftOn,
     this.exitKind,
     this.exitNotes = '',
+    this.roomId,
+    this.bedNo,
   });
 
   final String id;
+
+  /// Their bed: a room in Rooms & beds and the bed number in it. Null when
+  /// they don't have one yet (or have left). [room] is the readable label,
+  /// e.g. "First floor · Dormitory 1 · Bed 23", kept by the database.
+  final String? roomId;
+  final int? bedNo;
+
+  /// Lives here (or is away) but has no bed in a room yet.
+  bool get needsBed => !hasLeft && roomId == null;
 
   /// Set once they have left the home (status [ResidentStatus.left]).
   final DateTime? leftOn;
@@ -654,6 +665,8 @@ class Resident {
 
   Resident copyWith({
     String? room,
+    String? roomId,
+    int? bedNo,
     ResidentStatus? status,
     String? photoUrl,
     Mobility? mobility,
@@ -676,6 +689,8 @@ class Resident {
         gender: gender,
         careType: careType,
         room: room ?? this.room,
+        roomId: roomId ?? this.roomId,
+        bedNo: bedNo ?? this.bedNo,
         admittedOn: admittedOn,
         status: status ?? this.status,
         mobility: mobility ?? this.mobility,

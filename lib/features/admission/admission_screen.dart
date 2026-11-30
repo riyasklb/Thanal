@@ -19,6 +19,7 @@ import '../../data/admission_draft.dart';
 import '../../data/api/seed.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
+import '../rooms/room_chooser.dart';
 import 'admission_success_screen.dart';
 import 'admission_widgets.dart';
 
@@ -206,7 +207,9 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
       dobApproximate: d.ageApproximate,
       gender: d.gender!,
       careType: type,
-      room: d.bed!,
+      room: d.roomId == null ? '' : d.bed!,
+      roomId: d.roomId,
+      bedNo: d.bedNo,
       admittedOn: d.arrivedAt,
       status: d.condition == ArrivalCondition.hospitalNow
           ? ResidentStatus.hospital
@@ -472,7 +475,7 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
                   selected: d.careType == t,
                   onTap: () => _set(() {
                     d.careType = t;
-                    d.bed = null;
+                    d.clearBed();
                     // Children always come through the CWC.
                     if (t == CareType.children) d.source = ArrivalSource.cwc;
                     if (t == CareType.recovery) d.reasons.add('Addiction');
@@ -686,7 +689,7 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
         selected: {?d.gender},
         onChanged: (s) => _set(() {
           d.gender = s.first;
-          d.bed = null; // beds differ by gender
+          d.clearBed(); // beds differ by gender
         }),
       ),
       if (_has('gender')) const ErrorNote('Choose a gender.'),
@@ -1077,7 +1080,6 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
 
   List<Widget> _stepConfirm(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final beds = bedsFor(d.careType, d.gender);
     final missing = d.missingRequired;
     final age = d.age.isEmpty ? '—' : '${d.ageApproximate ? '~' : ''}${d.age} yrs';
     final cash = int.tryParse(d.cash) ?? 0;
@@ -1152,20 +1154,40 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
         ],
       ],
       StepSection('Bed',
-          hint: d.gender == null ? null : 'Free beds for this care type'),
-      if (beds.isEmpty)
+          hint: d.gender == null ? null : 'Free beds, best match first'),
+      if (d.careType == null || d.gender == null)
         const SoftNote('Choose care type and gender first.')
-      else
-        for (final b in beds)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-            child: _BedCard(
-              bed: b,
-              selected: d.bed == b.label,
-              onTap: () => _set(() => d.bed = b.label),
-            ),
-          ),
-      if (_has('bed')) const ErrorNote('Choose a bed.'),
+      else ...[
+        RoomChooser(
+          board: AppScope.of(context).beds,
+          gender: d.gender,
+          careType: d.careType,
+          roomId: d.roomId,
+          bed: d.bedNo,
+          onPick: (u, b) => _set(() {
+            d.roomId = u.room.id;
+            d.bedNo = b;
+            d.bed = u.room.bedLabel(b);
+            d.bedLater = false;
+          }),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        _BedCard(
+          key: const ValueKey('bed-later'),
+          bed: const BedOption('Decide the bed later',
+              'They’ll wait under “No bed yet” in Rooms & beds'),
+          selected: d.bedLater,
+          icon: Icons.schedule_rounded,
+          onTap: () => _set(() {
+            d.roomId = null;
+            d.bedNo = null;
+            d.bedLater = true;
+            d.bed = 'No bed yet';
+          }),
+        ),
+      ],
+      if (_has('bed'))
+        const ErrorNote('Choose a bed, or “Decide the bed later”.'),
       const StepSection('Summary', hint: 'Tap a row to change it'),
       Container(
         decoration: BoxDecoration(
@@ -1781,11 +1803,16 @@ class _AddTile extends StatelessWidget {
 
 class _BedCard extends StatelessWidget {
   const _BedCard(
-      {required this.bed, required this.selected, required this.onTap});
+      {super.key,
+      required this.bed,
+      required this.selected,
+      required this.onTap,
+      this.icon = Icons.bed_outlined});
 
   final BedOption bed;
   final bool selected;
   final VoidCallback onTap;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -1808,7 +1835,7 @@ class _BedCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.bed_outlined,
+                Icon(icon,
                     color: selected ? AppColors.sun : AppColors.forest),
                 const SizedBox(width: 12),
                 Expanded(

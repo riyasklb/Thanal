@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
-import '../../data/models.dart';
 
 /// Segmented progress with short step names, so people always know where
 /// they are and what comes next.
@@ -233,55 +232,12 @@ class ReviewRow extends StatelessWidget {
   }
 }
 
-/// A free bed offered at admission.
+/// A choice in the admission bed step.
 @immutable
 class BedOption {
   const BedOption(this.label, this.note);
   final String label;
   final String note;
-}
-
-/// Free beds by care type and gender (prototype — will come from the bed
-/// register). Men and women are never offered the same room.
-List<BedOption> bedsFor(CareType? type, String? gender) {
-  if (type == null) return const [];
-  final female = gender == 'Female';
-  return switch (type) {
-    CareType.children => female
-        ? const [
-            BedOption('Lotus dorm · Bed 7', 'Girls · near warden room'),
-            BedOption('Jasmine dorm · Bed 9', 'Girls · ground floor'),
-          ]
-        : const [
-            BedOption('Banyan dorm · Bed 3', 'Boys · near warden room'),
-            BedOption('Banyan dorm · Bed 12', 'Boys · first floor'),
-          ],
-    CareType.palliative => const [
-        BedOption('Ward 1 · Bed 12', 'Oxygen point · near nurse station'),
-        BedOption('Ward 3 · Bed 2', 'Air mattress'),
-        BedOption('Ward 3 · Bed 5', 'Window side'),
-      ],
-    CareType.specialNeeds => female
-        ? const [BedOption('Hostel 2 · Room 3', 'Ground floor · ramp access')]
-        : const [BedOption('Hostel 1 · Room 8', 'Ground floor · ramp access')],
-    CareType.recovery => const [
-        BedOption('Unit 2 · Bed 4', 'Counselling block'),
-        BedOption('Unit 2 · Bed 9', 'Counselling block'),
-      ],
-    CareType.women => const [
-        BedOption('Wing B · Room 6', 'Women’s wing · ground floor'),
-        BedOption('Wing C · Room 11', 'Women’s wing · first floor'),
-      ],
-    CareType.elders => female
-        ? const [
-            BedOption('Block B · Room 4', 'Women · ground floor'),
-            BedOption('Block C · Room 14', 'Women · lift access'),
-          ]
-        : const [
-            BedOption('Block A · Room 9', 'Men · ground floor'),
-            BedOption('Block D · Room 5', 'Men · lift access'),
-          ],
-  };
 }
 
 enum LeaveChoice { save, discard, stay }

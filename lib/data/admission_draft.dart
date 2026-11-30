@@ -128,7 +128,23 @@ class AdmissionDraft {
   String contactName = '';
   String contactRelation = '';
   String contactPhone = '';
+  /// The chosen bed's label ("First floor · Dormitory 1 · Bed 23"), or
+  /// "No bed yet" when the bed is decided later.
   String? bed;
+
+  /// The chosen room and bed in Rooms & beds (null: decide later).
+  String? roomId;
+  int? bedNo;
+  bool bedLater = false;
+
+  /// Care type or gender changed: the bed must be chosen again.
+  void clearBed() {
+    bed = null;
+    roomId = null;
+    bedNo = null;
+    bedLater = false;
+  }
+
   String? approvedBy;
 
   int step = 0;

@@ -58,6 +58,18 @@ enum AppRole {
 
   bool get seesDonations => _admin || this == frontOffice;
 
+  // ---------------------------------------------------------------- Rooms
+
+  /// Rooms & beds: free beds, who sleeps where (front office answers
+  /// "is there space?").
+  bool get seesRooms => seesResidents;
+
+  /// Add, change, close or remove rooms.
+  bool get managesRooms => _admin;
+
+  /// Give someone a bed, or move them to another room.
+  bool get movesResidents => seesHealth;
+
   // ---------------------------------------------------------------- Staff
 
   bool get canEditStaff => _admin;

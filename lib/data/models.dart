@@ -949,7 +949,10 @@ enum ActivityKind {
   donation(Icons.volunteer_activism_outlined),
   visit(Icons.how_to_reg_outlined),
   note(Icons.edit_note_rounded),
-  health(Icons.monitor_heart_outlined);
+  health(Icons.monitor_heart_outlined),
+
+  /// Someone changed their details (name, date of birth, care type…).
+  edit(Icons.manage_accounts_outlined);
 
   const ActivityKind(this.icon);
 

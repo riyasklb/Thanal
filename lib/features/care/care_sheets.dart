@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../residents/edit_resident_screen.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -1049,6 +1050,10 @@ Future<void> showResidentCareActions(BuildContext context, Resident r) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          item(Icons.manage_accounts_outlined, AppColors.primary,
+              'Edit details', 'Name, age, care type, case details…',
+              () => openEditResident(context, r),
+              key: const ValueKey('action-edit')),
           if (r.hasLeft) ...[
             if (admin)
               item(Icons.home_rounded, AppColors.success, 'Welcome back',

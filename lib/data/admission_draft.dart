@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'dob.dart';
+
 import '../core/theme/app_colors.dart';
 import 'models.dart';
 
@@ -100,8 +102,9 @@ class AdmissionDraft {
   bool nameUnknown = false;
   String fullName = '';
   String? gender;
-  String age = '';
-  bool ageApproximate = true;
+  /// Date of birth: the full date when known (then birthdays show), else
+  /// only the year or a guessed age.
+  DobValue dob = const DobValue();
   String language = 'Malayalam';
   String nativePlace = '';
   String marks = '';

@@ -389,6 +389,59 @@ class ResidentsApi {
         _ => 'application/octet-stream',
       };
 
+  /// Corrects who they are and how they came here. The database checks the
+  /// values and writes "Details changed" (with who did it) on their journey.
+  /// [admittedOn] only when a manager changed it; [legal] only when changed
+  /// (null [legalValue] removes the case details).
+  Future<Resident> updateDetails(
+    String registerNo, {
+    required String fullName,
+    required DateTime dateOfBirth,
+    required bool dobApproximate,
+    required String gender,
+    required CareType careType,
+    required String nativePlace,
+    required String language,
+    required String caseWorker,
+    DateTime? admittedOn,
+    bool legalChanged = false,
+    LegalInfo? legalValue,
+  }) async {
+    final uuid = _rid(registerNo);
+    try {
+      await _db.from('residents').update({
+        'full_name': fullName.trim(),
+        'date_of_birth': _day(dateOfBirth),
+        'dob_approximate': dobApproximate,
+        'gender': gender,
+        'care_type': _snake(careType.name),
+        'native_place': nativePlace.trim(),
+        'language': language.trim(),
+        'case_worker': caseWorker.trim(),
+        if (admittedOn != null)
+          'admitted_on': admittedOn.toUtc().toIso8601String(),
+      }).eq('id', uuid);
+      if (legalChanged) {
+        final l = legalValue;
+        await _db.from('resident_care').upsert({
+          'resident_id': uuid,
+          'legal': l == null
+              ? null
+              : {
+                  'authority': l.authority.trim(),
+                  'case_number': l.caseNumber.trim(),
+                  'status': l.status.trim(),
+                  'next_hearing': _day(l.nextHearing),
+                  'guardian': l.guardian?.trim(),
+                },
+        }, onConflict: 'resident_id');
+      }
+    } catch (e) {
+      _fail(e, 'Couldn’t save the changes.');
+    }
+    return _fetch(uuid);
+  }
+
   /// A new photo of the resident (the old one stays in storage).
   Future<Resident> changePhoto(String registerNo, String localPath) async {
     final uuid = _rid(registerNo);

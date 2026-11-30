@@ -22,6 +22,7 @@ import 'tabs/timeline_tab.dart';
 import 'tabs/visitors_tab.dart';
 import 'widgets/profile_parts.dart';
 import 'widgets/resident_photo_viewer.dart';
+import 'edit_resident_screen.dart';
 
 /// Resident profile — live from the store, so every change made in a sheet
 /// (vitals, visits, conditions, notes) appears instantly.
@@ -163,6 +164,15 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
                   onTap: () => Navigator.of(context).maybePop(),
                 ),
               const Spacer(),
+              if (health) ...[
+                _CircleIcon(
+                  key: const ValueKey('edit-resident'),
+                  icon: Icons.edit_outlined,
+                  label: 'Edit details',
+                  onTap: () => openEditResident(context, r),
+                ),
+                const SizedBox(width: 8),
+              ],
               if (health && !r.hasLeft) ...[
                 _CircleIcon(
                   icon: Icons.edit_note_rounded,

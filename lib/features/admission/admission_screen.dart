@@ -22,6 +22,7 @@ import '../../state/app_scope.dart';
 import '../rooms/room_chooser.dart';
 import 'admission_success_screen.dart';
 import 'admission_widgets.dart';
+import '../shared/dob_input.dart';
 
 /// New admission — five short steps that follow how people actually arrive
 /// at Gandhibhavan: brought by police with no name, a child produced by the
@@ -95,8 +96,8 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
       case 1:
         if (!d.nameUnknown && d.fullName.trim().length < 2) e.add('name');
         if (d.gender == null) e.add('gender');
-        final age = int.tryParse(d.age);
-        if (age == null || age > 120) {
+        final age = d.dob.ageYears;
+        if (d.dob.problem != null || age == null) {
           e.add('age');
         } else if (d.careType == CareType.children && age >= 18) {
           e.add('childAge');
@@ -189,7 +190,6 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
     setState(() => _submitting = true);
     final type = d.careType!;
     final now = DateTime.now();
-    final age = int.tryParse(d.age) ?? 0;
     final src = d.source!;
     final by = d.broughtBy.trim();
     final hasContact = d.hasFamily == true && d.contactName.trim().isNotEmpty;
@@ -202,9 +202,9 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
     final resident = Resident(
       id: 'NEW', // the database gives the register number
       fullName: d.displayName,
-      // Usually only an age is known at the gate — store an estimated DOB.
-      dateOfBirth: DateTime(now.year - age, now.month, now.day),
-      dobApproximate: d.ageApproximate,
+      // A full date gives birthdays; a year or a guessed age doesn't.
+      dateOfBirth: d.dob.toDate() ?? now,
+      dobApproximate: d.dob.approximate,
       gender: d.gender!,
       careType: type,
       room: d.roomId == null ? '' : d.bed!,
@@ -699,38 +699,13 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
       ),
       if (_has('gender')) const ErrorNote('Choose a gender.'),
       const SizedBox(height: AppSpacing.md),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 120,
-            child: AppTextField(
-              label: 'Age',
-              required: true,
-              hint: 'Years',
-              controller: _ctl('age', d.age),
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(3),
-              ],
-              onChanged: (v) => _set(() => d.age = v),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 30),
-              child: _CheckRow(
-                label: 'This is a guess',
-                value: d.ageApproximate,
-                onChanged: (v) => _set(() => d.ageApproximate = v),
-              ),
-            ),
-          ),
-        ],
+      const FieldLabel('Date of birth', required: true),
+      const SizedBox(height: AppSpacing.xs),
+      DobInput(
+        value: d.dob,
+        error: _has('age') ? d.dob.problem ?? 'Check the date of birth.' : null,
+        onChanged: (v) => _set(() => d.dob = v),
       ),
-      if (_has('age')) const ErrorNote('Enter the age — a guess is fine.'),
       if (_has('childAge'))
         const ErrorNote('Children’s care is for under 18. Check the age or care type.'),
       if (_has('adultAge'))
@@ -1086,7 +1061,12 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
   List<Widget> _stepConfirm(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final missing = d.missingRequired;
-    final age = d.age.isEmpty ? '—' : '${d.ageApproximate ? '~' : ''}${d.age} yrs';
+    final years = d.dob.ageYears;
+    final age = years == null
+        ? '—'
+        : d.dob.approximate
+            ? '~$years yrs'
+            : '$years yrs · born ${Formatters.fullDate(d.dob.date!)}';
     final cash = int.tryParse(d.cash) ?? 0;
     final itemCount = d.belongings.length + (cash > 0 ? 1 : 0);
     return [
@@ -1462,38 +1442,6 @@ class _CareTile extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CheckRow extends StatelessWidget {
-  const _CheckRow(
-      {required this.label, required this.value, required this.onChanged});
-
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => onChanged(!value),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Row(
-          children: [
-            Checkbox(
-              value: value,
-              onChanged: (v) => onChanged(v ?? false),
-              activeColor: AppColors.forest,
-            ),
-            Flexible(
-                child: Text(label,
-                    style: Theme.of(context).textTheme.bodyMedium)),
-          ],
         ),
       ),
     );

@@ -302,17 +302,15 @@ Widget _attachmentImage(Attachment a,
         fit: fit,
         cacheWidth: cacheWidth,
         errorBuilder: errorBuilder,
-        // The spinner sits over whatever is showing (the old picture
-        // while a re-signed link loads), not in place of it.
-        loadingBuilder: (_, child, progress) => progress == null
+        // A small spinner only until the first picture arrives; Center
+        // keeps it 22 px whatever size the tile is.
+        frameBuilder: (_, child, frame, wasSync) => frame != null || wasSync
             ? child
-            : Stack(alignment: Alignment.center, fit: StackFit.passthrough, children: [
-                child,
-                const SizedBox(
+            : const Center(
+                child: SizedBox(
                     width: 22,
                     height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2)),
-              ]));
+                    child: CircularProgressIndicator(strokeWidth: 2))));
   }
   return Image.file(File(a.path),
       fit: fit, cacheWidth: cacheWidth, errorBuilder: errorBuilder);

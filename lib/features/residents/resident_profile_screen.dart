@@ -21,6 +21,7 @@ import '../care/care_sheets.dart';
 import 'tabs/timeline_tab.dart';
 import 'tabs/visitors_tab.dart';
 import 'widgets/profile_parts.dart';
+import 'widgets/resident_photo_viewer.dart';
 
 /// Resident profile — live from the store, so every change made in a sheet
 /// (vitals, visits, conditions, notes) appears instantly.
@@ -179,11 +180,22 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
                 ),
             ],
           ),
-          ResidentAvatar(
-              resident: r,
-              size: 96,
-              ring: true,
-              heroTag: widget.embedded ? null : 'avatar-${r.id}'),
+          // Tap the photo to see it full screen, like WhatsApp.
+          Builder(
+            builder: (avatar) => Semantics(
+              button: true,
+              label: 'View ${r.hasPhoto ? 'photo' : 'picture'} of $name',
+              child: GestureDetector(
+                key: const ValueKey('resident-photo'),
+                onTap: () => openResidentPhoto(avatar, r, title: name),
+                child: ResidentAvatar(
+                    resident: r,
+                    size: 96,
+                    ring: true,
+                    heroTag: widget.embedded ? null : 'avatar-${r.id}'),
+              ),
+            ),
+          ),
           const SizedBox(height: 12),
           Text(name,
               textAlign: TextAlign.center,

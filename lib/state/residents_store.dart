@@ -331,6 +331,9 @@ class ResidentsStore extends ChangeNotifier {
   Future<Resident> removeAttachment(String id, String attachmentId) =>
       _apply(api.removeAttachment(id, attachmentId), 'Removed a document');
 
+  Future<Resident> changePhoto(String id, String localPath) =>
+      _apply(api.changePhoto(id, localPath), 'Changed a resident’s photo');
+
   Future<Resident> updateDocument(String id, Attachment a) =>
       _apply(api.updateDocument(id, a), 'Changed a document’s details');
 

@@ -277,15 +277,22 @@ class ResidentsApi {
         docs.add(d['storage_path'] as String);
       }
     }
-    final out = <String, String>{};
+    // Reuse links that still have a day left: a new link is a new address,
+    // and every picture behind it would download again after each save.
+    final fresh = DateTime.now().add(const Duration(days: 1));
     Future<void> sign(String bucket, Set<String> paths, String tag) async {
-      if (paths.isEmpty) return;
+      final need = [
+        for (final p in paths)
+          if (!(_signed['$tag:$p']?.$2.isAfter(fresh) ?? false)) p
+      ];
+      if (need.isEmpty) return;
       try {
         final res = await _db.storage
             .from(bucket)
-            .createSignedUrlsResult(paths.toList(), _linkSeconds);
+            .createSignedUrlsResult(need, _linkSeconds);
+        final until = DateTime.now().add(const Duration(seconds: _linkSeconds));
         for (final s in res.whereType<SignedUrlSuccess>()) {
-          out['$tag:${s.path}'] = s.signedUrl;
+          _signed['$tag:${s.path}'] = (s.signedUrl, until);
         }
       } catch (_) {
         // Missing pictures are better than a missing list.
@@ -296,8 +303,13 @@ class ResidentsApi {
       sign(_photos, photos, 'photo'),
       sign(_docs, docs, 'doc'),
     ]);
-    return out;
+    return {
+      for (final e in _signed.entries) e.key: e.value.$1,
+    };
   }
+
+  /// Signed links by "photo:path" / "doc:path", with when they run out.
+  final _signed = <String, (String, DateTime)>{};
 
   // ------------------------------------------------------------- Errors
 
@@ -376,6 +388,17 @@ class ResidentsApi {
           'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         _ => 'application/octet-stream',
       };
+
+  /// A new photo of the resident (the old one stays in storage).
+  Future<Resident> changePhoto(String registerNo, String localPath) async {
+    final uuid = _rid(registerNo);
+    try {
+      await _uploadPhoto(uuid, localPath);
+    } catch (e) {
+      _fail(e, 'Couldn’t save the photo. Check the internet and try again.');
+    }
+    return _fetch(uuid);
+  }
 
   Future<void> _uploadPhoto(String uuid, String local) async {
     final ext = _ext(local);

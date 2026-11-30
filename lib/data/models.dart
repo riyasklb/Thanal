@@ -640,6 +640,10 @@ class Resident {
   final String exitNotes;
 
   bool get hasLeft => status == ResidentStatus.left;
+
+  /// A real photo — not the drawn placeholder shown until one is taken.
+  bool get hasPhoto =>
+      photoUrl != null && !photoUrl!.startsWith('https://api.dicebear.com/');
   final String fullName;
   final DateTime dateOfBirth;
   final bool dobApproximate;

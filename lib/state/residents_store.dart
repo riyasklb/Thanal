@@ -15,8 +15,17 @@ class ResidentsStore extends ChangeNotifier {
 
   final ResidentsApi api;
 
-  List<Resident> _all = const [];
+  List<Resident> _list = const [];
   List<Resident>? _active;
+
+  List<Resident> get _all => _list;
+
+  /// Every change to the list also clears the cached "living here now"
+  /// list, so it can never hold an older (or empty) list.
+  set _all(List<Resident> v) {
+    _list = v;
+    _active = null;
+  }
 
   /// Everyone living in the home now (in hospital and on leave included).
   List<Resident> get items =>
@@ -65,7 +74,6 @@ class ResidentsStore extends ChangeNotifier {
     final ch = _live;
     _live = null;
     if (ch != null) api.unwatch(ch).catchError((_) {});
-    _active = null;
     _all = const [];
     _alerts = const [];
     _reviewed.clear();
@@ -80,7 +88,6 @@ class ResidentsStore extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      _active = null;
       _all = await api.listResidents();
       _loaded = true;
       analyse();
@@ -101,7 +108,6 @@ class ResidentsStore extends ChangeNotifier {
   /// Reload without spinners, for live updates.
   Future<void> _quietReload() async {
     try {
-      _active = null;
       _all = await api.listResidents();
       _loaded = true;
       error = null;
@@ -203,10 +209,8 @@ class ResidentsStore extends ChangeNotifier {
       final id = updated.id;
       audit?.call(action, 'Resident ••${id.substring(id.length - 4)}');
     }
-    _active = null;
     _all = [for (final r in _all) r.id == updated.id ? updated : r];
     if (!_all.any((r) => r.id == updated.id)) {
-      _active = null;
       _all = [..._all, updated]
         ..sort((a, b) => a.fullName.compareTo(b.fullName));
     }

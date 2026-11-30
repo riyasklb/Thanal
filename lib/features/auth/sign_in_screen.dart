@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/layout/keyboard.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/layout/breakpoints.dart';
@@ -201,7 +202,11 @@ class _SignInScreenState extends State<SignInScreen> {
       body = Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Expanded(flex: 11, child: _BrandPanel(wide: true, compact: false)),
+          // The keyboard covers the photo panel instead of squashing it.
+          const Expanded(
+              flex: 11,
+              child: IgnoreKeyboard(
+                  child: _BrandPanel(wide: true, compact: false))),
           Expanded(
             flex: 9,
             child: SafeArea(

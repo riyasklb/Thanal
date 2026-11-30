@@ -23,6 +23,7 @@ import '../search/global_search_screen.dart';
 import '../onboarding/welcome_tour.dart';
 import '../profile/my_profile_screen.dart';
 import '../staff/staff_screen.dart';
+import '../team/team_screen.dart';
 import '../visitors/visitors_screen.dart';
 
 /// What a role needs to see a module.
@@ -77,6 +78,8 @@ const _groups = <(String, List<_Module>)>[
     _Module('Visitor records', 'Everyone who visited — history & summary',
         Icons.manage_search_rounded, AppColors.mist, AppColors.info,
         _Needs.admin),
+    _Module('Team', 'Colleagues, roles, calls and requests',
+        Icons.groups_2_outlined, AppColors.sage, AppColors.forest),
     _Module('Staff', 'Departments, jobs and contacts',
         Icons.badge_outlined, AppColors.mist, AppColors.info),
     _Module('Volunteers & Interns', 'Fellowship, internships, visits',
@@ -555,6 +558,7 @@ class _ModuleRow extends StatelessWidget {
         'Find anyone' => GlobalSearchScreen.open(context),
         'Donations & Sponsors' => DonorsScreen.open(context),
         'Staff' => StaffScreen.open(context),
+        'Team' => TeamScreen.open(context),
         'Logins & roles' => LoginsScreen.open(context),
         'Activity log' => ActivityScreen.open(context),
         'My profile' => MyProfileScreen.open(context),

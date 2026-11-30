@@ -213,6 +213,7 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
                     if (AppScope.of(context).auth.role.canAdmit) ...[
                       const SizedBox(width: 8),
                       _HeaderButton(
+                        key: const ValueKey('residents-admit'),
                         icon: Icons.person_add_alt_outlined,
                         label: 'New admission',
                         filled: true,
@@ -496,6 +497,7 @@ class _BirthdayStrip extends StatelessWidget {
 
 class _HeaderButton extends StatelessWidget {
   const _HeaderButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,

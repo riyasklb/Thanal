@@ -63,6 +63,12 @@ class AppTextField extends StatelessWidget {
           textCapitalization: textCapitalization,
           maxLines: maxLines,
           inputFormatters: inputFormatters,
+          // Enter moves to the next field; long notes still get new lines.
+          textInputAction:
+              maxLines == 1 ? TextInputAction.next : TextInputAction.newline,
+          // Keep the label above and the hint below in view when the
+          // keyboard pushes the form up.
+          scrollPadding: const EdgeInsets.fromLTRB(20, 72, 20, 96),
           style: text.bodyLarge?.copyWith(color: AppColors.charcoal),
           decoration: InputDecoration(
             hintText: hint,

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../core/layout/keyboard.dart';
+
 import '../../core/widgets/toast.dart';
 
 import '../../core/layout/readable_width.dart';
@@ -333,6 +335,7 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final last = d.step == _titles.length - 1;
+    final typing = context.keyboardOpen;
     final steps = [
       _stepArrival,
       _stepPerson,
@@ -364,16 +367,34 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
                     ),
                     const SizedBox(width: 4),
                     Expanded(
-                        child: Text('New admission', style: text.titleMedium)),
+                        child: Text(
+                            typing
+                                ? 'New admission · ${_labels[d.step]}'
+                                : 'New admission',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.titleMedium)),
                     Text('${d.step + 1} of ${_titles.length}',
                         style: text.bodySmall),
+                    // While typing the bottom bar is folded away; Done
+                    // closes the keyboard and brings it back.
+                    if (typing) ...[
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        key: const ValueKey('admission-done-typing'),
+                        onPressed: () => closeKeyboard(context),
+                        child: const Text('Done'),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.gutter, 8, AppSpacing.gutter, 10),
-                child: StepBar(step: d.step, labels: _labels),
+              HideWhileTyping(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.gutter, 8, AppSpacing.gutter, 10),
+                  child: StepBar(step: d.step, labels: _labels),
+                ),
               ),
               const Divider(height: 1, color: AppColors.hairline),
               Expanded(
@@ -382,8 +403,9 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: _titles.length,
                   itemBuilder: (context, i) => ListView(
-                    padding: const EdgeInsets.fromLTRB(AppSpacing.gutter,
-                        AppSpacing.lg, AppSpacing.gutter, AppSpacing.xxl),
+                    padding: EdgeInsets.fromLTRB(AppSpacing.gutter,
+                        typing ? AppSpacing.sm : AppSpacing.lg,
+                        AppSpacing.gutter, AppSpacing.xxl),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
@@ -399,7 +421,8 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
                   ),
                 ),
               ),
-              FlowBottomBar(
+              HideWhileTyping(
+                child: FlowBottomBar(
                 showBack: d.step > 0,
                 primaryLabel: _submitting
                     ? 'Admitting…'
@@ -408,6 +431,7 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
                         : 'Continue to ${_labels[d.step + 1].toLowerCase()}',
                 onBack: _back,
                 onPrimary: _submitting ? () {} : _next,
+                ),
               ),
             ],
           ),

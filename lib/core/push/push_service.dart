@@ -52,6 +52,19 @@ class PushService {
   /// Set when a notification is tapped; the app shell opens it and clears it.
   final opened = ValueNotifier<PushTap?>(null);
 
+  /// Where push setup got to on this device, in plain words
+  /// ("On", "Off — notifications are blocked in Android settings", …).
+  final status = ValueNotifier<String>('Not started');
+
+  void _fail(String step, Object e) {
+    status.value = 'Off — $step: $e';
+    debugPrint('Push: ${status.value}');
+    // In development, say so on screen instead of failing silently.
+    if (kDebugMode) {
+      showToast('$e', title: 'Push notifications: $step', tone: ToastTone.error);
+    }
+  }
+
   SupabaseClient get _db => Supabase.instance.client;
 
   /// Starts Firebase. Android only for now (iPhones need an Apple push key).
@@ -60,37 +73,66 @@ class PushService {
     try {
       await Firebase.initializeApp(); // reads android/app/google-services.json
       _ready = true;
+      status.value = 'Firebase started';
     } catch (e) {
-      debugPrint('Push notifications off: $e');
+      _fail('Firebase did not start', e);
     }
   }
 
   /// This device should now receive the signed-in person's notifications.
   Future<void> attach() async {
     if (!_ready) return;
+    final fcm = FirebaseMessaging.instance;
     try {
-      final fcm = FirebaseMessaging.instance;
-      await fcm.requestPermission(); // Android 13+ shows the system prompt once
-      if (_subs.isEmpty) {
-        _subs
-          ..add(fcm.onRegistered.listen(_registered))
-          ..add(FirebaseMessaging.onMessage.listen(_showInApp))
-          ..add(FirebaseMessaging.onMessageOpenedApp.listen(_tapped));
-      }
-      // Known from earlier (someone else signed out on this tablet): claim
-      // it now. register() then confirms it, or delivers a new one.
-      final known = _fid;
-      if (known != null) await _claim(known);
-      await fcm.register();
-
-      // Thanal was closed and opened by tapping a notification.
-      if (!_checkedLaunch) {
-        _checkedLaunch = true;
-        final launch = await fcm.getInitialMessage();
-        if (launch != null) _tapped(launch);
+      final perm = await fcm.requestPermission(); // Android 13+ asks once
+      if (perm.authorizationStatus == AuthorizationStatus.denied) {
+        status.value = 'Off — notifications are blocked in Android settings';
       }
     } catch (e) {
-      debugPrint('Push sign-up failed: $e');
+      _fail('permission', e);
+    }
+
+    if (_subs.isEmpty) {
+      _subs
+        ..add(fcm.onRegistered.listen(_registered))
+        ..add(FirebaseMessaging.onMessage.listen(_showInApp))
+        ..add(FirebaseMessaging.onMessageOpenedApp.listen(_tapped));
+    }
+
+    // Known from earlier (someone else signed out on this tablet): claim
+    // it now. Registering then confirms it, or delivers a new one.
+    final known = _fid;
+    if (known != null) await _registered(known);
+    await _register(fcm);
+
+    // Thanal was closed and opened by tapping a notification.
+    if (!_checkedLaunch) {
+      _checkedLaunch = true;
+      try {
+        final launch = await fcm.getInitialMessage();
+        if (launch != null) _tapped(launch);
+      } catch (_) {}
+    }
+  }
+
+  /// Gets this device's address. The new way is register() → onRegistered
+  /// (a Firebase Installation ID). If that stays silent, fall back to the
+  /// older registration token, which Firebase still delivers to.
+  Future<void> _register(FirebaseMessaging fcm) async {
+    try {
+      await fcm.register();
+    } catch (e) {
+      debugPrint('Push: register() failed, trying the older way: $e');
+    }
+    await Future<void>.delayed(const Duration(seconds: 8));
+    if (_claimed || _db.auth.currentUser == null) return;
+    try {
+      // ignore: deprecated_member_use
+      final token = await fcm.getToken();
+      if (token == null) throw 'Firebase gave no address for this device';
+      await _registered(token);
+    } catch (e) {
+      _fail('could not register this device', e);
     }
   }
 
@@ -112,8 +154,9 @@ class PushService {
     _fid = fid;
     try {
       await _claim(fid);
+      if (_claimed) status.value = 'On';
     } catch (e) {
-      debugPrint('Push sign-up failed: $e');
+      _fail('Supabase did not save this device', e);
     }
   }
 

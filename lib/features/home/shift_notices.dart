@@ -8,6 +8,7 @@ import '../care/care_sheets.dart';
 import '../donors/donors_screen.dart';
 import '../medication/medication_round_screen.dart';
 import '../residents/resident_profile_screen.dart';
+import '../team/team_screen.dart';
 import '../visitors/visitors_screen.dart';
 
 const _healthTab = 1;
@@ -21,7 +22,7 @@ String _clock(DateTime t) => Formatters.timeOfDay(t.hour, t.minute);
 List<AttentionItem> shiftNotices(AppState app, DateTime now) {
   final role = app.auth.role;
   final today = _day(now);
-  final out = <AttentionItem>[];
+  final out = <AttentionItem>[..._requests(app)];
 
   if (role.seesCare) {
     out
@@ -44,6 +45,44 @@ List<AttentionItem> shiftNotices(AppState app, DateTime now) {
 /// The bell's count: only what needs doing now (overdue and today).
 int noticeCount(List<AttentionItem> items) =>
     items.where((i) => i.urgency != Urgency.upcoming).length;
+
+// -------------------------------------------------------------- requests
+
+/// Colleagues asking me (or my role) for something, and ones I took on.
+List<AttentionItem> _requests(AppState app) {
+  final team = app.team;
+  void open(BuildContext c) => TeamScreen.open(c, requests: true);
+  return [
+    for (final r in team.waitingForMe)
+      AttentionItem(
+        title: '${r.kind.label} · ${r.fromName}',
+        detail: [
+          if (r.toGroup) 'To every ${r.toRole!.label.toLowerCase()}',
+          if (r.place.isNotEmpty) r.place,
+          if (r.message.isNotEmpty) r.message,
+        ].join(' · ').ifEmptyThen('Waiting for your answer'),
+        urgency: r.urgent ? Urgency.overdue : Urgency.today,
+        icon: r.kind.icon,
+        when: Formatters.ago(r.createdAt),
+        actionLabel: 'Answer',
+        open: open,
+      ),
+    for (final r in team.onMyList)
+      AttentionItem(
+        title: '${r.kind.label} · for ${r.fromName}',
+        detail: 'You said you’re on it — mark it done when it’s sorted',
+        urgency: Urgency.today,
+        icon: r.kind.icon,
+        when: Formatters.ago(r.updatedAt),
+        actionLabel: 'Open',
+        open: open,
+      ),
+  ];
+}
+
+extension on String {
+  String ifEmptyThen(String other) => isEmpty ? other : this;
+}
 
 // ---------------------------------------------------------------- rounds
 

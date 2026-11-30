@@ -5,17 +5,22 @@ import 'package:google_fonts/google_fonts.dart';
 import '../layout/breakpoints.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import 'side_nav.dart' show NavBadge;
 
 class NavDestination {
   const NavDestination({
     required this.label,
     required this.icon,
     required this.activeIcon,
+    this.badge = 0,
   });
 
   final String label;
   final IconData icon;
   final IconData activeIcon;
+
+  /// Red count on the icon (0 = none).
+  final int badge;
 }
 
 /// Light floating navigation capsule with a raised forest donate button
@@ -143,11 +148,14 @@ class _NavItem extends StatelessWidget {
           children: [
             AnimatedSwitcher(
               duration: duration,
-              child: Icon(
-                selected ? destination.activeIcon : destination.icon,
+              child: NavBadge(
                 key: ValueKey(selected),
-                size: 24,
-                color: color,
+                count: destination.badge,
+                child: Icon(
+                  selected ? destination.activeIcon : destination.icon,
+                  size: 24,
+                  color: color,
+                ),
               ),
             ),
             const SizedBox(height: 2),

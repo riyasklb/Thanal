@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/layout/keyboard.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/layout/breakpoints.dart';
@@ -18,15 +19,15 @@ import '../home/presentation/home_screen.dart';
 import '../more/more_screen.dart';
 import '../residents/resident_profile_screen.dart';
 import '../residents/residents_screen.dart';
-import '../staff/staff_screen.dart';
+import '../team/team_screen.dart';
 import '../visitors/visitors_screen.dart';
 
-enum _Tab { home, residents, visitors, staff, profile }
+enum _Tab { home, residents, visitors, team, profile }
 
 /// Root scaffold. The tabs follow the signed-in person's role:
 ///
-/// * Super Admin / Manager: Home · Residents · [Donations] · Staff · Profile
-/// * Nurse:                 Home · Residents · [Visitors]  · Staff · Profile
+/// * Super Admin / Manager: Home · Residents · [Donations] · Team · Profile
+/// * Nurse:                 Home · Residents · [Visitors]  · Team · Profile
 /// * Front office:          Home · Visitors  · [Donations] · Residents · Profile
 ///
 /// Phones get the floating bottom bar; tablets (≥ 720 wide) get a left
@@ -102,6 +103,8 @@ class _AppShellState extends State<AppShell> {
     switch (tap.kind) {
       case 'handover' when role.seesCare && handoverEnabled:
         CareTodayScreen.open(_pushContext);
+      case 'request':
+        TeamScreen.open(_pushContext, requests: true);
     }
   }
 
@@ -133,10 +136,11 @@ class _AppShellState extends State<AppShell> {
         AppRole.frontOffice => const [
             _Tab.home, _Tab.visitors, _Tab.residents, _Tab.profile,
           ],
-        _ => const [_Tab.home, _Tab.residents, _Tab.staff, _Tab.profile],
+        _ => const [_Tab.home, _Tab.residents, _Tab.team, _Tab.profile],
       };
 
-  static NavDestination _destination(_Tab t) => switch (t) {
+  static NavDestination _destination(_Tab t, {int teamBadge = 0}) =>
+      switch (t) {
         _Tab.home => const NavDestination(
             label: 'Home',
             icon: Icons.home_outlined,
@@ -149,23 +153,26 @@ class _AppShellState extends State<AppShell> {
             label: 'Visitors',
             icon: Icons.how_to_reg_outlined,
             activeIcon: Icons.how_to_reg_rounded),
-        _Tab.staff => const NavDestination(
-            label: 'Staff',
-            icon: Icons.diversity_3_outlined,
-            activeIcon: Icons.diversity_3_rounded),
+        _Tab.team => NavDestination(
+            label: 'Team',
+            icon: Icons.groups_2_outlined,
+            activeIcon: Icons.groups_2_rounded,
+            badge: teamBadge),
         _Tab.profile => const NavDestination(
             label: 'Profile',
             icon: Icons.person_outline_rounded,
             activeIcon: Icons.person_rounded),
       };
 
-  static SideNavItem _side(NavDestination d) =>
-      SideNavItem(label: d.label, icon: d.icon, activeIcon: d.activeIcon);
+  static SideNavItem _side(NavDestination d) => SideNavItem(
+      label: d.label, icon: d.icon, activeIcon: d.activeIcon, badge: d.badge);
 
   /// Home · Residents · Visitors · Donations · Staff · Profile — only what
   /// this role may use.
-  static List<_SideEntry> _menuFor(AppRole role, List<_Tab> tabs) {
-    _SideEntry tab(_Tab t) => _SideEntry(_side(_destination(t)), tab: t);
+  static List<_SideEntry> _menuFor(AppRole role, List<_Tab> tabs,
+      {int teamBadge = 0}) {
+    _SideEntry tab(_Tab t) =>
+        _SideEntry(_side(_destination(t, teamBadge: teamBadge)), tab: t);
     return [
       tab(_Tab.home),
       if (role.seesOverview)
@@ -206,7 +213,11 @@ class _AppShellState extends State<AppShell> {
               activeIcon: Icons.volunteer_activism_rounded),
           open: (c) => DonorsScreen.open(c, fromMenu: true),
         ),
-      if (tabs.contains(_Tab.staff)) tab(_Tab.staff),
+      if (tabs.contains(_Tab.team))
+        tab(_Tab.team)
+      else
+        _SideEntry(_side(_destination(_Tab.team, teamBadge: teamBadge)),
+            open: (c) => TeamScreen.open(c, fromMenu: true)),
       tab(_Tab.profile),
     ];
   }
@@ -230,7 +241,7 @@ class _AppShellState extends State<AppShell> {
           ),
         _Tab.residents => const ResidentsScreen(),
         _Tab.visitors => const VisitorsScreen(asTab: true),
-        _Tab.staff => const StaffScreen(),
+        _Tab.team => const TeamScreen(),
         _Tab.profile => const MoreScreen(),
       };
 
@@ -251,7 +262,7 @@ class _AppShellState extends State<AppShell> {
 
     final Widget scaffold;
     if (Breakpoints.useSidebar(context)) {
-      final menu = _menuFor(role, tabs);
+      final menu = _menuFor(role, tabs, teamBadge: app.team.badge);
       // Home's photo runs under the status bar: light icons there.
       final onHome = tabs[_index] == _Tab.home && _depth == 0;
       scaffold = AnnotatedRegion<SystemUiOverlayStyle>(
@@ -267,7 +278,8 @@ class _AppShellState extends State<AppShell> {
           child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SideNav(
+            IgnoreKeyboard(
+              child: SideNav(
               items: [for (final e in menu) e.item],
               selectedIndex: _openLabel != null
                   ? menu.indexWhere((e) => e.item.label == _openLabel)
@@ -283,6 +295,7 @@ class _AppShellState extends State<AppShell> {
                   e.open!(_pushContext);
                 }
               },
+            ),
             ),
             Expanded(
               // The page is a cream sheet with soft curved corners resting
@@ -307,7 +320,10 @@ class _AppShellState extends State<AppShell> {
                     child: MediaQuery.removePadding(
                       context: context,
                       removeLeft: true,
-                      child: HeroControllerScope(
+                      // With the keyboard up, pages scroll as a whole
+                      // instead of overflowing.
+                      child: RoomToType(
+                        child: HeroControllerScope(
                         controller: _hero,
                         child: Navigator(
                           key: _contentNav,
@@ -318,6 +334,7 @@ class _AppShellState extends State<AppShell> {
                           ],
                           onDidRemovePage: (_) {},
                         ),
+                      ),
                       ),
                     ),
                   ),
@@ -334,7 +351,9 @@ class _AppShellState extends State<AppShell> {
         extendBody: true,
         body: pages,
         bottomNavigationBar: FloatingNavBar(
-          destinations: [for (final t in tabs) _destination(t)],
+          destinations: [
+            for (final t in tabs) _destination(t, teamBadge: app.team.badge)
+          ],
           selectedIndex: _index,
           onSelected: _select,
           // Donations for the desk and managers; family visits for nurses.

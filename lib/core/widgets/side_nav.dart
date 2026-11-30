@@ -10,12 +10,55 @@ class SideNavItem {
     required this.label,
     required this.icon,
     required this.activeIcon,
+    this.badge = 0,
   });
 
   final String label;
   final IconData icon;
   final IconData activeIcon;
+
+  /// Red count on the icon (0 = none).
+  final int badge;
 }
+
+/// Small red count on a menu icon (requests waiting, …).
+class NavBadge extends StatelessWidget {
+  const NavBadge({super.key, required this.count, required this.child});
+  final int count;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count <= 0) return child;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(
+          right: -9,
+          top: -5,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(
+              color: const Color(0xFFD64545),
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: Colors.white, width: 1.5),
+            ),
+            child: Text(count > 9 ? '9+' : '$count',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    height: 1.3,
+                    fontWeight: FontWeight.w800)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 
 /// Tablet menu: a narrow forest bar down the whole left side — emblem on
 /// top, icon-over-label sections, the last item (Profile) pinned at the
@@ -185,7 +228,7 @@ class _Item extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: item.label,
+      label: item.badge > 0 ? '${item.label}, ${item.badge} new' : item.label,
       excludeSemantics: true,
       child: Material(
         color: Colors.transparent,
@@ -200,8 +243,11 @@ class _Item extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(selected ? item.activeIcon : item.icon,
-                    size: 28, color: color),
+                NavBadge(
+                  count: item.badge,
+                  child: Icon(selected ? item.activeIcon : item.icon,
+                      size: 28, color: color),
+                ),
                 const SizedBox(height: 6),
                 Text(item.label,
                     maxLines: 1,

@@ -11,6 +11,7 @@ import 'residents_store.dart';
 import 'care_store.dart';
 import '../data/care/care_api.dart';
 import 'staff_store.dart';
+import 'team_store.dart';
 
 /// App-wide state: residents (via [ResidentsStore] over Supabase),
 /// the admission draft, and the house repository.
@@ -22,14 +23,16 @@ class AppState extends ChangeNotifier {
       StaffStore? staff,
       AuthStore? auth,
       QuickSignIn? quick,
-      ProfileStore? profile})
+      ProfileStore? profile,
+      TeamStore? team})
       : repository = repository ?? CareRepository(),
         store = store ?? ResidentsStore(),
         guests = guests ?? GuestsStore(),
         staff = staff ?? StaffStore(),
         auth = auth ?? AuthStore(),
         quick = quick ?? QuickSignIn(),
-        profile = profile ?? ProfileStore() {
+        profile = profile ?? ProfileStore(),
+        team = team ?? TeamStore() {
     this.store.addListener(notifyListeners);
     care.addListener(notifyListeners);
     care.audit = this.auth.log;
@@ -40,6 +43,8 @@ class AppState extends ChangeNotifier {
     this.auth.addListener(notifyListeners);
     this.quick.addListener(notifyListeners);
     this.profile.addListener(notifyListeners);
+    this.team.addListener(notifyListeners);
+    this.team.audit = this.auth.log;
     this.quick.refresh();
     this.profile.audit = this.auth.log;
     this.profile.onPhoto = this.auth.showMyPhoto;
@@ -61,6 +66,7 @@ class AppState extends ChangeNotifier {
     _signedIn = id;
     if (id == null) {
       profile.clear();
+      team.stop();
       staff.clear();
       guests.stop();
       store.stop();
@@ -70,6 +76,7 @@ class AppState extends ChangeNotifier {
       store.start();
       if (auth.role.seesHealth) care.start();
       profile.start(id);
+      team.start(id, auth.role);
       // Logins show staff photos, so refresh them once the list is in.
       staff.load().then((_) {
         if (auth.role.managesLogins) auth.loadAccounts().catchError((_) {});
@@ -103,6 +110,9 @@ class AppState extends ChangeNotifier {
 
   /// The house team, department by department.
   final StaffStore staff;
+
+  /// Everyone with a login, and requests between colleagues.
+  final TeamStore team;
 
   List<Resident> get residents => store.items;
 

@@ -9,6 +9,8 @@
 // Body (POST JSON):
 //   { kind: "handover", id }        urgent handover note -> care team
 //   { kind: "test", userId }        "notifications are working" -> one person
+//   { kind: "request", id }         a colleague's request -> that person / role
+//   { kind: "request_reply", id }   on it / can't / done -> the sender
 //
 // Lock-screen text never names a resident's condition or medicine: tablets
 // lie on desks. The notification says *that* something needs attention; the
@@ -43,6 +45,22 @@ const SHIFT: Record<string, string> = {
   night: "night",
 };
 
+const REQUEST: Record<string, string> = {
+  call_me: "Please call me",
+  come_help: "Need a hand",
+  cover_duty: "Cover my duty",
+  check_resident: "Check on a resident",
+  other: "A request",
+};
+const ROLE: Record<Role, string> = {
+  super_admin: "admins",
+  manager: "managers",
+  nurse: "nurses",
+  front_office: "front office",
+  staff: "staff",
+};
+const firstName = (n: string) => (n ?? "").trim().split(/\s+/)[0] || "Someone";
+
 // ------------------------------------------------------------ What to send
 
 async function compose(kind: string, input: Record<string, unknown>): Promise<Push | null> {
@@ -61,6 +79,47 @@ async function compose(kind: string, input: Record<string, unknown>): Promise<Pu
         data: { kind: "handover", id: note.id, urgent: "true" },
         roles: CARE_TEAM,
         skip: note.author,
+      };
+    }
+    case "request": {
+      const { data: r } = await admin
+        .from("team_requests")
+        .select("id, from_user, from_name, to_user, to_role, kind, urgent, status")
+        .eq("id", Number(input.id))
+        .maybeSingle();
+      if (!r || r.status !== "open") return null;
+      const who = firstName(r.from_name);
+      const what = REQUEST[r.kind] ?? "A request";
+      const group = r.to_role ? ` — sent to all ${ROLE[r.to_role as Role] ?? "of you"}` : "";
+      return {
+        title: r.urgent ? `Urgent · ${who} needs you` : `${who} sent you a request`,
+        body: `${what}${group}. Tap to answer.`,
+        data: { kind: "request", id: String(r.id), urgent: String(r.urgent) },
+        roles: r.to_role ? [r.to_role as Role] : undefined,
+        userIds: r.to_user ? [r.to_user] : undefined,
+        skip: r.from_user,
+      };
+    }
+    case "request_reply": {
+      const { data: r } = await admin
+        .from("team_requests")
+        .select("id, from_user, kind, status, taken_name")
+        .eq("id", Number(input.id))
+        .maybeSingle();
+      if (!r) return null;
+      const who = firstName(r.taken_name ?? "Someone");
+      const what = (REQUEST[r.kind] ?? "your request").toLowerCase();
+      const line = {
+        accepted: `${who} is on it`,
+        declined: `${who} can’t do it right now`,
+        done: `${who} marked it done`,
+      }[r.status as string];
+      if (!line) return null;
+      return {
+        title: line,
+        body: `Your request: ${what}. Tap to see.`,
+        data: { kind: "request", id: String(r.id) },
+        userIds: [r.from_user],
       };
     }
     case "test":
@@ -167,7 +226,9 @@ async function send(p: Push, tokens: string[]) {
       headers: { authorization: `Bearer ${access}`, "content-type": "application/json" },
       body: JSON.stringify({
         message: {
-          fid: token, // the device's Firebase Installation ID
+          // A Firebase Installation ID or an older registration token —
+          // during the transition the `token` field accepts both.
+          token,
           notification: { title: p.title, body: p.body },
           data: p.data,
           android: {

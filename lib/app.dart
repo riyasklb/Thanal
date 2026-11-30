@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'core/layout/keyboard.dart';
 import 'package:flutter/services.dart';
 
 import 'core/theme/app_theme.dart';
@@ -36,7 +37,7 @@ class _ThanalAppState extends State<ThanalApp> {
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
             // Toasts float above every page, sheet and dialog.
-            child: ToastLayer(child: child!),
+            child: KeyboardInset.watch(context, ToastLayer(child: child!)),
           ),
         ),
         home: const AuthGate(),

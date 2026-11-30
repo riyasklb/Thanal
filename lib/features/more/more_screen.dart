@@ -47,7 +47,23 @@ class _Module {
         _Needs.donations => r.seesDonations,
         _Needs.admin => r.managesLogins,
       };
+
+  /// Built and working. Modules still being made stay off the list (no
+  /// "coming soon" taps) — add the title here when one is ready.
+  bool get ready => _ready.contains(title);
 }
+
+const _ready = {
+  'Rooms & beds',
+  'Care today',
+  'Visitors',
+  'House overview',
+  'Find anyone',
+  'Visitor records',
+  'Team',
+  'Staff',
+  'Donations & Sponsors',
+};
 
 const _groups = <(String, List<_Module>)>[
   ('Care', [
@@ -76,7 +92,7 @@ const _groups = <(String, List<_Module>)>[
     _Module('House overview', 'Numbers, trends, what needs attention',
         Icons.insights_outlined, AppColors.sage, AppColors.forest,
         _Needs.admin),
-    _Module('Find anyone', 'Residents, donors and visitors in one search',
+    _Module('Find anyone', 'Residents, donors, visitors and staff',
         Icons.manage_search_rounded, AppColors.sand, AppColors.goldDeep),
     _Module('Visitor records', 'Everyone who visited — history & summary',
         Icons.manage_search_rounded, AppColors.mist, AppColors.info,
@@ -215,9 +231,11 @@ class MoreScreen extends StatelessWidget {
                     Icons.history_rounded, AppColors.mist, AppColors.info),
             ]),
           for (final (title, modules) in _groups)
-            if (modules.any((m) => m.allowedFor(role)))
-              group(title,
-                  [for (final m in modules) if (m.allowedFor(role)) m]),
+            if (modules.any((m) => m.ready && m.allowedFor(role)))
+              group(title, [
+                for (final m in modules)
+                  if (m.ready && m.allowedFor(role)) m
+              ]),
     ];
     final youPart = <Widget>[
           group('You', const [

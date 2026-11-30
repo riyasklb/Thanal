@@ -1003,21 +1003,60 @@ class Moment {
       };
 }
 
+/// What an update is about — its icon and picture on Home.
+enum UpdateKind {
+  news('News', Icons.campaign_outlined, 'assets/images/safe-shelter-home.webp'),
+  health('Health', Icons.medical_services_outlined,
+      'assets/images/926531490_1537441658218585_7656567779330461659_n.jpeg'),
+  donation('Donation', Icons.volunteer_activism_outlined,
+      'assets/images/925489309_977346291774209_6570145764664105641_n.jpeg'),
+  event('Event', Icons.celebration_outlined,
+      'assets/images/928326556_4557276274532090_8273556112245056116_n.jpeg'),
+  staff('For staff', Icons.badge_outlined,
+      'assets/images/926217806_1164421312806028_5049947036552117997_n.jpeg'),
+  urgent('Important', Icons.priority_high_rounded,
+      'assets/images/medical-care-home.webp');
+
+  const UpdateKind(this.label, this.icon, this.image);
+  final String label;
+  final IconData icon;
+  final String image;
+
+  static UpdateKind from(Object? v) =>
+      UpdateKind.values.where((k) => k.name == v).firstOrNull ?? UpdateKind.news;
+}
+
+/// An announcement on Home ("Latest Updates"), posted by staff.
 @immutable
 class HouseUpdate {
   const HouseUpdate({
     required this.title,
     required this.body,
     required this.at,
-    required this.icon,
-    this.imageUrl,
+    this.id = '',
+    this.kind = UpdateKind.news,
+    this.pinned = false,
+    this.by,
+    this.updatedBy,
+    this.updatedAt,
   });
 
+  final String id;
   final String title;
   final String body;
+
+  /// When it was posted.
   final DateTime at;
-  final IconData icon;
-  final String? imageUrl;
+  final UpdateKind kind;
+
+  /// Stays at the top of the list (and on Home) until unpinned.
+  final bool pinned;
+  final String? by;
+  final String? updatedBy;
+  final DateTime? updatedAt;
+
+  IconData get icon => kind.icon;
+  String? get imageUrl => kind.image;
 }
 
 enum GalleryCategory {

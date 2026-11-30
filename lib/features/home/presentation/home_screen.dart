@@ -19,6 +19,7 @@ import '../../donors/donors_screen.dart';
 import '../../events/event_detail.dart';
 import '../../events/events_screen.dart';
 import '../../gallery/gallery_screen.dart';
+import '../../updates/updates_screen.dart';
 import '../../medication/medication_round_screen.dart';
 import '../../video/video_screen.dart';
 import '../../visitors/visitors_screen.dart';
@@ -186,7 +187,6 @@ class _HomeContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final repo = app.repository;
     final me = app.auth.current;
     final firstName = me == null ? 'there' : app.callMe;
     final ImageProvider? photo =
@@ -252,7 +252,7 @@ class _HomeContent extends StatelessWidget {
         ],
         moments: CareRepository.moments,
         event: app.events.next(),
-        update: repo.updates().firstOrNull,
+        update: app.updates.latest,
         onRefresh: onRefresh,
         onNotifications: () => _openAttention(context, attention),
         onProfile: widget.onOpenProfile,
@@ -269,7 +269,7 @@ class _HomeContent extends StatelessWidget {
         },
         onEvent: () => EventsScreen.open(context, eventId: app.events.next()?.id),
         onAllEvents: () => EventsScreen.open(context),
-        onUpdate: (u) => showSoon(context, u.title),
+        onUpdate: (u) => showUpdate(context, u),
       );
     }
 
@@ -352,12 +352,13 @@ class _HomeContent extends StatelessWidget {
       reveal(SerifSectionHeader(
         title: 'Latest Updates',
         actionLabel: 'See All',
-        onAction: () => showSoon(context, 'All updates'),
+        onAction: () => UpdatesScreen.open(context),
       )),
       const SizedBox(height: 14),
+      // Same two cards as before — now the latest real updates.
       reveal(UpdatesList(
-        updates: repo.updates(),
-        onTap: (u) => showSoon(context, u.title),
+        updates: app.updates.updates.take(2).toList(),
+        onTap: (u) => showUpdate(context, u),
       )),
       SizedBox(height: FloatingNavBar.occupiedHeight(context)),
     ];

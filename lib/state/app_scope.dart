@@ -13,6 +13,7 @@ import 'care_store.dart';
 import '../data/care/care_api.dart';
 import 'events_store.dart';
 import 'rooms_store.dart';
+import 'updates_store.dart';
 import 'staff_store.dart';
 import 'team_store.dart';
 
@@ -47,6 +48,8 @@ class AppState extends ChangeNotifier {
     rooms.onResidentsChanged = this.store.refresh;
     events.addListener(notifyListeners);
     events.audit = this.auth.log;
+    updates.addListener(notifyListeners);
+    updates.audit = this.auth.log;
     this.guests.addListener(notifyListeners);
     this.staff.addListener(notifyListeners);
     this.auth.addListener(notifyListeners);
@@ -82,11 +85,13 @@ class AppState extends ChangeNotifier {
       care.stop();
       rooms.stop();
       events.stop();
+      updates.stop();
     } else {
       guests.start();
       store.start();
       if (auth.role.seesResidents) rooms.start();
       events.start();
+      updates.start();
       if (auth.role.seesHealth) care.start();
       profile.start(id);
       team.start(id, auth.role);
@@ -123,6 +128,9 @@ class AppState extends ChangeNotifier {
 
   /// Celebrations, festivals, medical camps, visits — with checklists.
   final EventsStore events = EventsStore();
+
+  /// Latest updates (announcements) for Home.
+  final UpdatesStore updates = UpdatesStore();
 
   /// Every room with who sleeps in it, and the free-bed totals.
   BedBoard get beds => BedBoard(rooms.rooms, residents);
@@ -179,6 +187,8 @@ class AppState extends ChangeNotifier {
     rooms.dispose();
     events.removeListener(notifyListeners);
     events.dispose();
+    updates.removeListener(notifyListeners);
+    updates.dispose();
     guests.removeListener(notifyListeners);
     staff.removeListener(notifyListeners);
     auth.removeListener(notifyListeners);

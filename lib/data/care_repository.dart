@@ -149,23 +149,6 @@ class CareRepository {
     Moment(kind: MomentKind.homes, label: 'Our team', imageUrl: _team),
   ];
 
-  List<HouseUpdate> updates() => [
-        HouseUpdate(
-          title: 'Health Camp Announcement',
-          body: 'Free health check-up camp on 30th November for all residents.',
-          at: _now.subtract(const Duration(hours: 2)),
-          icon: Icons.campaign_outlined,
-          imageUrl: _ward,
-        ),
-        HouseUpdate(
-          title: 'Donation received',
-          body: '₹42,350 raised this week through the 1 Rupee Revolution.',
-          at: _now.subtract(const Duration(hours: 26)),
-          icon: Icons.volunteer_activism_outlined,
-          imageUrl: _careRoom,
-        ),
-      ];
-
   static const house = HouseInfo(
     name: 'Gandhibhavan',
     place: 'Pathanapuram, Kollam',

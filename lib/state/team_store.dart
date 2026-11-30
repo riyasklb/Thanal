@@ -21,6 +21,9 @@ class TeamStore extends ChangeNotifier {
   Timer? _debounce;
 
   List<TeamMember> members = const [];
+
+  /// Everyone who has ever had a login, by user id — for "who did it".
+  Map<String, Who> people = const {};
   List<TeamRequest> requests = const [];
   bool loaded = false;
   String? error;
@@ -48,6 +51,7 @@ class TeamStore extends ChangeNotifier {
     _me = null;
     _myRole = null;
     members = const [];
+    people = const {};
     requests = const [];
     loaded = false;
     error = null;
@@ -57,9 +61,15 @@ class TeamStore extends ChangeNotifier {
   Future<void> load() async {
     if (_me == null) return;
     try {
-      final results = await Future.wait([api.directory(), api.requests()]);
+      final results = await Future.wait([
+        api.directory(),
+        api.requests(),
+        // Names are a nicety: a failure here must not hide the team.
+        api.people().catchError((_) => people),
+      ]);
       members = results[0] as List<TeamMember>;
       requests = results[1] as List<TeamRequest>;
+      people = results[2] as Map<String, Who>;
       loaded = true;
       error = null;
     } catch (e) {
@@ -89,6 +99,11 @@ class TeamStore extends ChangeNotifier {
   }
 
   TeamMember? get me => byId(_me);
+
+  /// Who a record's user id belongs to (null for old records without one).
+  Who? who(String? id) => id == null ? null : people[id];
+
+  bool isMe(String? id) => id != null && id == _me;
 
   /// Everyone except me, A–Z.
   List<TeamMember> get colleagues =>

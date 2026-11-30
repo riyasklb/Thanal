@@ -17,6 +17,7 @@ import '../../data/models.dart';
 import '../../state/app_scope.dart';
 import '../donors/donor_profile_screen.dart';
 import '../donors/donors_screen.dart';
+import '../shared/by_line.dart';
 import '../residents/resident_profile_screen.dart';
 import '../residents/sheets/visitor_sheets.dart';
 import '../residents/widgets/profile_parts.dart';
@@ -620,6 +621,8 @@ class _GuestNowCard extends StatelessWidget {
                     Text(
                         '${g.purpose.label}${g.groupSize > 1 ? ' · ${g.groupSize} people' : ''}',
                         style: text.bodySmall?.copyWith(fontSize: 12.5)),
+                    ByLine(g.checkedInBy ?? g.by,
+                        verb: 'Let in by', at: g.checkIn, timeOnly: true),
                   ],
                 ),
                 ),
@@ -816,6 +819,7 @@ class _ExpectedCard extends StatelessWidget {
                           style: text.labelMedium
                               ?.copyWith(color: AppColors.goldDeep)),
                     ],
+                    ByLine(g.by, verb: 'Booked by'),
                   ],
                 ),
               ),
@@ -905,6 +909,15 @@ class _GuestHistoryTile extends StatelessWidget {
                     ].join(' · '),
                     style: text.bodySmall?.copyWith(
                         fontSize: 11.5, color: AppColors.textSecondary)),
+                if (g.receivedBy != null)
+                  ByLine(g.receivedBy, verb: 'Received by')
+                else
+                  ByLine(g.checkedInBy ?? g.by, verb: 'Let in by'),
+                if (g.checkOut != null &&
+                    g.checkedOutBy != null &&
+                    g.checkedOutBy != (g.receivedBy ?? g.checkedInBy ?? g.by))
+                  ByLine(g.checkedOutBy,
+                      verb: 'Seen out by', at: g.checkOut, timeOnly: true),
               ],
             ),
           ),
@@ -965,6 +978,7 @@ class _FamilyHistoryTile extends StatelessWidget {
                     Text(
                         '${v.relation} · ${v.purpose.label} · ${Formatters.time(v.checkIn)}${v.checkOut == null ? '' : ' · ${Formatters.duration(v.duration)}'}',
                         style: text.bodySmall?.copyWith(fontSize: 12.5)),
+                    ByLine(v.by, verb: 'Let in by'),
                   ],
                 ),
               ),

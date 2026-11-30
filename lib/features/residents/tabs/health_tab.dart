@@ -10,6 +10,7 @@ import '../sheets/document_sheets.dart';
 import '../sheets/health_sheets.dart';
 import '../sheets/medicine_sheets.dart';
 import '../widgets/medicine_chart.dart';
+import '../../shared/by_line.dart';
 import '../widgets/profile_parts.dart';
 import '../widgets/vitals_chart.dart';
 
@@ -382,6 +383,7 @@ class _ConditionCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text('Since ${Formatters.shortDate(c.since)} ${c.since.year} · ${Formatters.since(c.since)}',
                       style: text.bodySmall?.copyWith(fontSize: 12)),
+                  ByLine(c.by, verb: 'Added by'),
                   if (c.notes.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(c.notes,

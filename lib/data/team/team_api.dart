@@ -70,6 +70,35 @@ class TeamApi {
     }
   }
 
+  /// Everyone who has ever had a login (names, roles, photos), so every
+  /// record can say who made it.
+  Future<Map<String, Who>> people() async {
+    try {
+      final rows = (await _db.rpc('people_names') as List)
+          .cast<Map<String, dynamic>>();
+      final paths = rows
+          .map((r) => r['photo_path'] as String?)
+          .whereType<String>()
+          .toList();
+      final links = paths.isEmpty ? const <String, String>{} : await _links(paths);
+      return {
+        for (final r in rows)
+          r['user_id'] as String: Who(
+            userId: r['user_id'] as String,
+            name: (r['name'] as String?)?.trim().isNotEmpty == true
+                ? (r['name'] as String).trim()
+                : 'Someone',
+            fullName: r['full_name'] as String? ?? '',
+            role: AuthApi.roleFrom(r['role']),
+            active: r['active'] as bool? ?? false,
+            photoUrl: links[r['photo_path']],
+          ),
+      };
+    } catch (e) {
+      _fail(e, 'Couldn’t load names.');
+    }
+  }
+
   Future<Map<String, String>> _links(List<String> paths) async {
     try {
       final res = await _db.storage

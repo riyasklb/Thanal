@@ -11,6 +11,7 @@ import '../../../core/widgets/monogram_avatar.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
 import '../sheets/visitor_sheets.dart';
+import '../../shared/by_line.dart';
 import '../widgets/profile_parts.dart';
 
 List<Widget> visitorsTab(BuildContext context, Resident r) {
@@ -203,6 +204,7 @@ class _LiveVisitState extends State<_LiveVisit> {
                     Text(
                         '${v.relation} · ${v.purpose.label} · since ${Formatters.time(v.checkIn)}',
                         style: text.bodySmall?.copyWith(color: soft)),
+                    ByLine(v.by, verb: 'Let in by', color: soft),
                   ],
                 ),
               ),
@@ -340,6 +342,7 @@ class _ApprovedRow extends StatelessWidget {
                           style: text.bodySmall?.copyWith(fontSize: 12),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis),
+                      ByLine(v.by, verb: 'Approved by', at: v.approvedOn),
                     ],
                   ),
                 ),
@@ -396,6 +399,9 @@ class _VisitRow extends StatelessWidget {
                     Text(
                         '${Formatters.dayDate(v.checkIn)} · ${Formatters.time(v.checkIn)} · ${Formatters.duration(v.duration)}',
                         style: text.bodySmall?.copyWith(fontSize: 12)),
+                    ByLine(v.by, verb: 'Let in by'),
+                    if (v.checkOut != null && v.checkedOutBy != v.by)
+                      ByLine(v.checkedOutBy, verb: 'Seen out by', at: v.checkOut, timeOnly: true),
                     if (v.notes.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 3),

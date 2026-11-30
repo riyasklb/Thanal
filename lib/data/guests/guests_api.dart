@@ -71,6 +71,10 @@ class GuestsApi {
       donorId: r['donor_id'] == null ? null : '${r['donor_id']}',
       inPerson: r['in_person'] as bool? ?? true,
       reference: r['reference'] as String? ?? '',
+      by: r['created_by'] as String?,
+      checkedInBy: r['checked_in_by'] as String?,
+      checkedOutBy: r['checked_out_by'] as String?,
+      receivedBy: r['received_by'] as String?,
     );
   }
 

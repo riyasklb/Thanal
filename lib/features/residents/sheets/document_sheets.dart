@@ -169,6 +169,14 @@ class DocumentsCard extends StatelessWidget {
                             const SizedBox(height: 4),
                             Text(Formatters.shortDate(a.addedAt),
                                 style: text.bodySmall?.copyWith(fontSize: 11)),
+                            // Who added it — tiny, under the date.
+                            if (AppScope.of(context).team.who(a.by) case final w?)
+                              Text(
+                                  AppScope.of(context).team.isMe(a.by) ? 'by you' : 'by ${w.name}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: text.bodySmall?.copyWith(
+                                      fontSize: 11, color: AppColors.charcoal)),
                           ],
                         ),
                       ),

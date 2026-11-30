@@ -12,6 +12,7 @@ import '../../data/guests/guest_visit.dart';
 import '../../data/insights/insights.dart';
 import '../shared/insight_card.dart';
 import '../../state/app_scope.dart';
+import '../shared/by_line.dart';
 import '../residents/widgets/profile_parts.dart';
 import '../visitors/guest_sheets.dart';
 import 'donation_sheet.dart';
@@ -534,6 +535,12 @@ class _RecordRow extends StatelessWidget {
                       Text(meta,
                           style: text.bodySmall?.copyWith(fontSize: 11.5)),
                     ],
+                    if (g.receivedBy != null)
+                      ByLine(g.receivedBy, verb: 'Received by')
+                    else if (g.status == GuestStatus.expected)
+                      ByLine(g.by, verb: 'Booked by')
+                    else
+                      ByLine(g.checkedInBy ?? g.by, verb: 'Let in by'),
                   ],
                 ),
               ),

@@ -13,6 +13,7 @@ import '../../data/models.dart';
 import '../../state/app_scope.dart';
 import 'sheets/health_sheets.dart';
 import 'sheets/visitor_sheets.dart';
+import '../shared/by_line.dart';
 import 'tabs/health_tab.dart';
 import 'tabs/overview_tab.dart';
 import 'tabs/journey_tab.dart';
@@ -206,6 +207,9 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
             '${r.dobApproximate ? '~' : ''}${r.age} yrs · ${r.gender} · ${r.room}',
             style: text.bodyMedium?.copyWith(color: AppColors.charcoal),
           ),
+          ByLine(r.admittedBy,
+              verb: 'Admitted ${r.admittedOn.year == DateTime.now().year ? Formatters.shortDate(r.admittedOn) : Formatters.fullDate(r.admittedOn)} by',
+              center: true),
           const SizedBox(height: 10),
           Wrap(
             alignment: WrapAlignment.center,

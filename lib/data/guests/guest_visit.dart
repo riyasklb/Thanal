@@ -106,7 +106,18 @@ class GuestVisit {
     this.donorId,
     this.inPerson = true,
     this.reference = '',
+    this.by,
+    this.checkedInBy,
+    this.checkedOutBy,
+    this.receivedBy,
   });
+
+  /// Login ids, stamped by the database: who made the record, let them in,
+  /// saw them out, and received what they gave.
+  final String? by;
+  final String? checkedInBy;
+  final String? checkedOutBy;
+  final String? receivedBy;
 
   final String id;
   final int passNo;
@@ -211,6 +222,10 @@ class GuestVisit {
         escort: escort ?? this.escort,
         photoConsent: photoConsent ?? this.photoConsent,
         notes: notes ?? this.notes,
+        by: by,
+        checkedInBy: checkedInBy,
+        checkedOutBy: checkedOutBy,
+        receivedBy: receivedBy,
         thanked: thanked ?? this.thanked,
         donorId: donorId ?? this.donorId,
         inPerson: inPerson,

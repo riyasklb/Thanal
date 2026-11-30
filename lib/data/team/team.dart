@@ -7,6 +7,31 @@ import '../staff/staff.dart';
 /// Someone with a Thanal login, as their colleagues see them: work details
 /// only. Date of birth, address, blood group and emergency contact stay
 /// private (managers see those on the staff list).
+/// Anyone who has ever had a login — enough to say who did something:
+/// "Mini · Nurse". Former staff keep their name on old records.
+@immutable
+class Who {
+  const Who({
+    required this.userId,
+    required this.name,
+    required this.fullName,
+    required this.role,
+    required this.active,
+    this.photoUrl,
+  });
+
+  final String userId;
+
+  /// What colleagues call them (preferred name, else first name).
+  final String name;
+  final String fullName;
+  final AppRole role;
+
+  /// False once their login is turned off (left the job).
+  final bool active;
+  final String? photoUrl;
+}
+
 @immutable
 class TeamMember {
   const TeamMember({

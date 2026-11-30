@@ -285,7 +285,11 @@ class MedicalCondition {
     required this.since,
     this.notes = '',
     this.active = true,
+    this.by,
   });
+
+  /// Login id of the person who recorded it (null on old records).
+  final String? by;
 
   final String id;
   final String name;
@@ -308,6 +312,7 @@ class MedicalCondition {
         since: since ?? this.since,
         notes: notes ?? this.notes,
         active: active ?? this.active,
+        by: by,
       );
 }
 
@@ -323,7 +328,11 @@ class Vitals {
     this.spo2,
     this.weight,
     this.takenBy = 'Duty nurse',
+    this.by,
   });
+
+  /// Login id of the person who recorded it (null on old records).
+  final String? by;
 
   final DateTime takenAt;
   final int? systolic;
@@ -389,7 +398,11 @@ class ApprovedVisitor {
     required this.approvedOn,
     this.idLast4 = '',
     this.isGuardian = false,
+    this.by,
   });
+
+  /// Who approved this person to visit (safeguarding).
+  final String? by;
 
   final String id;
   final String name;
@@ -429,7 +442,11 @@ class Attachment {
     required this.name,
     required this.addedAt,
     this.sizeBytes = 0,
+    this.by,
   });
+
+  /// Login id of the person who recorded it (null on old records).
+  final String? by;
 
   final String id;
 
@@ -472,7 +489,13 @@ class Visit {
     required this.checkIn,
     this.checkOut,
     this.notes = '',
+    this.by,
+    this.checkedOutBy,
   });
+
+  /// Who checked the visitor in, and who saw them out.
+  final String? by;
+  final String? checkedOutBy;
 
   final String id;
   final String residentId;
@@ -495,6 +518,8 @@ class Visit {
         checkIn: checkIn,
         checkOut: checkOut ?? this.checkOut,
         notes: notes ?? this.notes,
+        by: by,
+        checkedOutBy: checkedOutBy,
       );
 }
 
@@ -533,7 +558,11 @@ class Resident {
     this.exitNotes = '',
     this.roomId,
     this.bedNo,
+    this.admittedBy,
   });
+
+  /// Login id of the person who admitted them (null on old records).
+  final String? admittedBy;
 
   final String id;
 
@@ -691,6 +720,7 @@ class Resident {
         room: room ?? this.room,
         roomId: roomId ?? this.roomId,
         bedNo: bedNo ?? this.bedNo,
+        admittedBy: admittedBy,
         admittedOn: admittedOn,
         status: status ?? this.status,
         mobility: mobility ?? this.mobility,
@@ -870,7 +900,11 @@ class ActivityItem {
     required this.title,
     required this.detail,
     required this.at,
+    this.by,
   });
+
+  /// Login id of the person who recorded it (null on old records).
+  final String? by;
 
   final ActivityKind kind;
   final String title;

@@ -16,6 +16,7 @@ import '../admin/activity_screen.dart';
 import '../donors/donor_profile_screen.dart';
 import '../donors/donors_screen.dart';
 import '../residents/resident_profile_screen.dart';
+import '../shared/by_line.dart';
 import '../search/global_search_screen.dart';
 import '../shared/page_header.dart';
 import '../visitors/visitor_records_screen.dart';
@@ -289,8 +290,14 @@ class _AttentionItem {
 }
 
 class _FeedItem {
-  const _FeedItem(this.at, this.icon, this.color, this.text, {this.live = false});
+  const _FeedItem(this.at, this.icon, this.color, this.text,
+      {this.live = false, this.by, this.verb = 'By', this.byName});
   final DateTime at;
+
+  /// Who did it (login id), how to say it, or a name kept as text.
+  final String? by;
+  final String verb;
+  final String? byName;
   final IconData icon;
   final Color color;
   final String text;
@@ -585,17 +592,18 @@ class _Data {
     for (final g in app.guests.inHouse) {
       feed.add(_FeedItem(g.checkIn ?? now, g.purpose.icon, AppColors.success,
           '${g.who} is here · ${g.purpose.label.toLowerCase()}${g.groupSize > 1 ? ' · ${g.groupSize} people' : ''}',
-          live: true));
+          live: true, by: g.checkedInBy ?? g.by, verb: 'Let in by'));
     }
     for (final (r, v) in app.store.visitsInProgress) {
       feed.add(_FeedItem(v.checkIn, Icons.family_restroom_outlined,
           AppColors.success,
           '${v.visitorName} is with ${r.displayName} (${v.relation.toLowerCase()})',
-          live: true));
+          live: true, by: v.by, verb: 'Let in by'));
     }
     for (final r in rs.where((r) => r.admittedOn.isAfter(since))) {
       feed.add(_FeedItem(r.admittedOn, Icons.person_add_alt_outlined,
-          AppColors.forest, '${r.displayName} was admitted · ${r.careType.singular}'));
+          AppColors.forest, '${r.displayName} was admitted · ${r.careType.singular}',
+          by: r.admittedBy, verb: 'Admitted by'));
     }
     for (final g in gifts.where((g) => g.checkIn!.isAfter(since))) {
       feed.add(_FeedItem(
@@ -603,28 +611,32 @@ class _Data {
           g.purpose.icon,
           AppColors.goldDeep,
           '${g.who.isEmpty ? 'A well-wisher' : g.who} gave '
-          '${g.amount > 0 ? Formatters.inr(g.amount) : g.summary.toLowerCase()}'));
+          '${g.amount > 0 ? Formatters.inr(g.amount) : g.summary.toLowerCase()}',
+          by: g.receivedBy ?? g.by, verb: 'Received by'));
     }
     for (final g in guestVisits.where((g) =>
         g.status == GuestStatus.done &&
         !g.purpose.gives &&
         g.checkIn!.isAfter(since))) {
       feed.add(_FeedItem(g.checkIn!, g.purpose.icon, AppColors.info,
-          '${g.who} visited · ${g.purpose.label.toLowerCase()}'));
+          '${g.who} visited · ${g.purpose.label.toLowerCase()}',
+          by: g.checkedInBy ?? g.by, verb: 'Let in by'));
     }
     for (final r in rs) {
       for (final v in r.visits.where((v) => !v.isActive && v.checkIn.isAfter(since))) {
         feed.add(_FeedItem(v.checkIn, Icons.family_restroom_outlined,
-            AppColors.primary, '${v.visitorName} visited ${r.displayName}'));
+            AppColors.primary, '${v.visitorName} visited ${r.displayName}',
+            by: v.by, verb: 'Let in by'));
       }
       for (final n in r.timeline.where((t) =>
           t.kind != ActivityKind.admission && t.at.isAfter(since))) {
         feed.add(_FeedItem(n.at, n.kind.icon, AppColors.textSecondary,
-            '${r.displayName}: ${n.title}'));
+            '${r.displayName}: ${n.title}', by: n.by));
       }
       for (final v in r.vitalsHistory.where((v) => v.takenAt.isAfter(since))) {
         feed.add(_FeedItem(v.takenAt, Icons.monitor_heart_outlined,
-            AppColors.info, 'Vitals for ${r.displayName} · BP ${v.bloodPressure}'));
+            AppColors.info, 'Vitals for ${r.displayName} · BP ${v.bloodPressure}',
+            by: v.by, verb: 'Taken by', byName: v.takenBy));
       }
     }
     feed.sort((a, b) {
@@ -1007,11 +1019,18 @@ class _Feed extends StatelessWidget {
                 Icon(f.icon, size: 18, color: f.color),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(f.text,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.bodyMedium?.copyWith(
-                          color: AppColors.charcoal, fontSize: 13.5)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(f.text,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodyMedium?.copyWith(
+                              color: AppColors.charcoal, fontSize: 13.5)),
+                      ByLine(f.by,
+                          verb: f.verb, at: f.at, fallback: f.byName),
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 8),
                 if (f.live)

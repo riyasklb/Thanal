@@ -133,6 +133,7 @@ class ResidentsApi {
       careType: type,
       room: r['room'] as String? ?? '',
       roomId: r['room_id'] as String?,
+      admittedBy: r['created_by'] as String?,
       bedNo: (r['bed_no'] as num?)?.toInt(),
       admittedOn: _time(r['admitted_on']),
       status: _enum(ResidentStatus.values, r['status'], ResidentStatus.present),
@@ -179,6 +180,7 @@ class ResidentsApi {
             since: _date(c['since']),
             notes: c['notes'] as String? ?? '',
             active: c['active'] as bool? ?? true,
+            by: c['created_by'] as String?,
           ),
       ],
       vitalsHistory: [
@@ -192,6 +194,7 @@ class ResidentsApi {
             spo2: v['spo2'] as int?,
             weight: (v['weight'] as num?)?.toDouble(),
             takenBy: v['taken_by'] as String? ?? '',
+            by: v['created_by'] as String?,
           ),
       ]..sort((a, b) => a.takenAt.compareTo(b.takenAt)),
       approvedVisitors: [
@@ -205,6 +208,7 @@ class ResidentsApi {
             idLast4: v['id_last4'] as String? ?? '',
             approvedOn: _time(v['approved_on']),
             isGuardian: v['is_guardian'] as bool? ?? false,
+            by: v['created_by'] as String?,
           ),
       ],
       visits: [
@@ -218,6 +222,8 @@ class ResidentsApi {
             checkIn: _time(v['check_in']),
             checkOut: v['check_out'] == null ? null : _time(v['check_out']),
             notes: v['notes'] as String? ?? '',
+            by: v['created_by'] as String?,
+            checkedOutBy: v['checked_out_by'] as String?,
           ),
       ]..sort((a, b) => b.checkIn.compareTo(a.checkIn)),
       timeline: [
@@ -227,6 +233,7 @@ class ResidentsApi {
             title: n['title'] as String,
             detail: n['detail'] as String? ?? '',
             at: _time(n['at']),
+            by: n['created_by'] as String?,
           ),
       ]..sort((a, b) => b.at.compareTo(a.at)),
       attachments: [
@@ -240,6 +247,7 @@ class ResidentsApi {
             name: d['name'] as String? ?? '',
             addedAt: _time(d['added_at']),
             sizeBytes: (d['size_bytes'] as num?)?.toInt() ?? 0,
+            by: d['created_by'] as String?,
           ),
       ],
     );

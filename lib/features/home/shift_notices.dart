@@ -8,6 +8,7 @@ import '../care/care_sheets.dart';
 import '../donors/donors_screen.dart';
 import '../medication/medication_round_screen.dart';
 import '../residents/resident_profile_screen.dart';
+import '../team/member_screen.dart';
 import '../team/team_screen.dart';
 import '../visitors/visitors_screen.dart';
 
@@ -34,6 +35,7 @@ List<AttentionItem> shiftNotices(AppState app, DateTime now) {
       ..addAll(_alerts(app));
   }
   if (role.seesResidents) out.addAll(_birthdays(app, now));
+  out.addAll(_teamBirthdays(app, now));
   if (role.seesVisitors) out.addAll(_visitors(app, now));
   if (role.seesDonations) out.addAll(_thanks(app, now));
 
@@ -295,6 +297,40 @@ List<AttentionItem> _birthdays(AppState app, DateTime now) => [
           open: (c) => ResidentProfileScreen.open(c, r.id),
         ),
     ];
+
+/// Colleagues' birthdays today and tomorrow (only those who share them),
+/// and a wish for you on your own.
+List<AttentionItem> _teamBirthdays(AppState app, DateTime now) {
+  final out = <AttentionItem>[];
+  for (final (who, days) in app.team.upcomingBirthdays(1, now)) {
+    if (app.team.isMe(who.userId)) {
+      if (days == 0) {
+        out.add(AttentionItem(
+          title: 'Happy birthday, ${who.name}! 🎂',
+          detail: 'From everyone at Gandhibhavan',
+          urgency: Urgency.today,
+          icon: Icons.cake_outlined,
+          when: 'Birthday',
+        ));
+      }
+      continue;
+    }
+    out.add(AttentionItem(
+      title: days == 0
+          ? '${who.name}’s birthday today'
+          : '${who.name}’s birthday tomorrow',
+      detail: days == 0
+          ? '${who.role.label} · send a wish'
+          : '${who.role.label} · a card or a cake?',
+      urgency: days == 0 ? Urgency.today : Urgency.upcoming,
+      icon: Icons.celebration_outlined,
+      when: days == 0 ? 'Birthday' : 'Tomorrow',
+      actionLabel: 'Wish',
+      open: (c) => MemberScreen.open(c, who.userId),
+    ));
+  }
+  return out;
+}
 
 // -------------------------------------------------------------- visitors
 

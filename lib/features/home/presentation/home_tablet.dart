@@ -10,6 +10,7 @@ import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/side_nav.dart';
 import '../../../data/models.dart';
 import 'widgets/hero_art.dart';
+import 'widgets/waving_hand.dart';
 
 /// One figure on the tablet Home ("128 Residents").
 class TabletStat {
@@ -310,7 +311,7 @@ class _Hero extends StatelessWidget {
                                 letterSpacing: -0.8)),
                       ),
                       const SizedBox(width: 12),
-                      const Text('👋', style: TextStyle(fontSize: 38)),
+                      const WavingHand(size: 44),
                     ],
                   ),
                 ),

@@ -59,6 +59,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
   final _emPhone = TextEditingController();
 
   DateTime? _dob;
+  bool _shareBirthday = true;
   String _blood = '';
   List<String> _languages = [];
   String _relation = '';
@@ -103,6 +104,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     _emName.text = p.emergencyName;
     _emPhone.text = p.emergencyPhone;
     _dob = p.dateOfBirth;
+    _shareBirthday = p.shareBirthday;
     _blood = p.bloodGroup;
     _languages = [...p.languages];
     _relation = p.emergencyRelation;
@@ -135,6 +137,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
         email: _email.text.trim(),
         whatsapp: _whatsappSame ? '' : _whatsapp.text.trim(),
         dateOfBirth: () => _dob,
+        shareBirthday: _shareBirthday,
         bloodGroup: _blood,
         address: _address.text.trim(),
         languages: _languages,
@@ -705,6 +708,13 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
             onClear: _dob == null ? null : () => setState(() => _dob = null),
           ),
         ),
+        if (_dob != null)
+          SwitchRow(
+            title: 'Share my birthday with the team',
+            subtitle: 'Colleagues see the day and month — never the year or your age',
+            value: _shareBirthday,
+            onChanged: (v) => setState(() => _shareBirthday = v),
+          ),
         Column(
           key: _keys['blood'],
           crossAxisAlignment: CrossAxisAlignment.start,

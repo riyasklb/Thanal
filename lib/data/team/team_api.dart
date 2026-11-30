@@ -70,6 +70,23 @@ class TeamApi {
     }
   }
 
+  /// Colleagues' birthdays (day and month only), for those who share them.
+  Future<Map<String, (int, int)>> birthdays() async {
+    try {
+      final rows = (await _db.rpc('team_birthdays') as List)
+          .cast<Map<String, dynamic>>();
+      return {
+        for (final r in rows)
+          r['user_id'] as String: (
+            (r['birth_month'] as num).toInt(),
+            (r['birth_day'] as num).toInt(),
+          ),
+      };
+    } catch (e) {
+      _fail(e, 'Couldn’t load birthdays.');
+    }
+  }
+
   /// Everyone who has ever had a login (names, roles, photos), so every
   /// record can say who made it.
   Future<Map<String, Who>> people() async {

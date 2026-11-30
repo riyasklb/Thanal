@@ -9,6 +9,7 @@ class MyProfile {
     this.email = '',
     this.whatsapp = '',
     this.dateOfBirth,
+    this.shareBirthday = true,
     this.bloodGroup = '',
     this.address = '',
     this.languages = const [],
@@ -36,6 +37,9 @@ class MyProfile {
   /// Only when it differs from the login number.
   final String whatsapp;
   final DateTime? dateOfBirth;
+
+  /// Colleagues see the day and month (never the year) and get a reminder.
+  final bool shareBirthday;
   final String bloodGroup;
   final String address;
   final List<String> languages;
@@ -123,6 +127,7 @@ class MyProfile {
         dateOfBirth: r['date_of_birth'] == null
             ? null
             : DateTime.parse(r['date_of_birth'] as String),
+        shareBirthday: r['share_birthday'] as bool? ?? true,
         bloodGroup: r['blood_group'] as String? ?? '',
         address: r['address'] as String? ?? '',
         languages: [
@@ -148,6 +153,7 @@ class MyProfile {
             : '${dateOfBirth!.year.toString().padLeft(4, '0')}-'
                 '${dateOfBirth!.month.toString().padLeft(2, '0')}-'
                 '${dateOfBirth!.day.toString().padLeft(2, '0')}',
+        'share_birthday': shareBirthday,
         'blood_group': bloodGroup,
         'address': address.trim(),
         'languages': languages,
@@ -165,6 +171,7 @@ class MyProfile {
     String? email,
     String? whatsapp,
     DateTime? Function()? dateOfBirth,
+    bool? shareBirthday,
     String? bloodGroup,
     String? address,
     List<String>? languages,
@@ -181,6 +188,7 @@ class MyProfile {
         email: email ?? this.email,
         whatsapp: whatsapp ?? this.whatsapp,
         dateOfBirth: dateOfBirth != null ? dateOfBirth() : this.dateOfBirth,
+        shareBirthday: shareBirthday ?? this.shareBirthday,
         bloodGroup: bloodGroup ?? this.bloodGroup,
         address: address ?? this.address,
         languages: languages ?? this.languages,

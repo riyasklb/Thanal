@@ -10,7 +10,10 @@ import '../../core/widgets/pressable.dart';
 import '../../core/widgets/resident_avatar.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
+import '../../data/team/team.dart';
 import '../residents/resident_profile_screen.dart';
+import '../shared/by_line.dart' show WhoAvatar;
+import '../team/member_screen.dart';
 import '../residents/widgets/profile_parts.dart';
 import '../shared/page_header.dart';
 
@@ -24,9 +27,11 @@ class BirthdaysScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final store = AppScope.of(context).store;
+    final app = AppScope.of(context);
+    final store = app.store;
     final now = DateTime.now();
     final list = store.upcomingBirthdays(60);
+    final team = app.team.upcomingBirthdays(60, now);
     final sections = <String, List<Resident>>{
       'Today': list.where((r) => r.daysToBirthday(now) == 0).toList(),
       'This week': list
@@ -49,9 +54,11 @@ class BirthdaysScreen extends StatelessWidget {
           children: [
             PageHeader(
               title: 'Birthdays',
-              subtitle: '${list.length} in the next 60 days',
+              subtitle: team.isEmpty
+                  ? '${list.length} in the next 60 days'
+                  : '${list.length} residents and ${team.length} of the team in the next 60 days',
             ),
-            if (list.isEmpty)
+            if (list.isEmpty && team.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(20),
                 child: SoftEmpty(
@@ -67,6 +74,17 @@ class BirthdaysScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
                   child: _BirthdayCard(resident: r, now: now),
+                ),
+            ],
+            if (team.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 28, 20, 10),
+                child: Text('OUR TEAM', style: text.labelSmall),
+              ),
+              for (final (who, days) in team)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                  child: _TeamBirthdayCard(who: who, days: days, now: now),
                 ),
             ],
           ],
@@ -185,6 +203,73 @@ class _BirthdayCard extends StatelessWidget {
                 ),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A colleague's birthday: day and month only — never their age.
+class _TeamBirthdayCard extends StatelessWidget {
+  const _TeamBirthdayCard(
+      {required this.who, required this.days, required this.now});
+
+  final Who who;
+  final int days;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final me = AppScope.of(context).team.isMe(who.userId);
+    final today = days == 0;
+    final on = DateTime(now.year, now.month, now.day + days);
+    return Pressable(
+      onTap: () => MemberScreen.open(context, who.userId),
+      pressedScale: 0.985,
+      semanticLabel: '${who.name}’s birthday, ${Formatters.dayDate(on)}',
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: today ? AppColors.sand : AppColors.surface,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+              color: today
+                  ? AppColors.gold.withValues(alpha: 0.6)
+                  : AppColors.hairline),
+        ),
+        child: Row(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                WhoAvatar(who: who, size: 48),
+                if (today)
+                  const Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: Text('🎉', style: TextStyle(fontSize: 18))),
+              ],
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(me ? '${who.name} (you)' : who.name,
+                      style: text.titleSmall?.copyWith(fontSize: 15)),
+                  const SizedBox(height: 2),
+                  Text('${who.role.label} · ${Formatters.dayDate(on)}',
+                      style: text.bodySmall?.copyWith(fontSize: 12.5)),
+                ],
+              ),
+            ),
+            Text(today ? 'Today' : (days == 1 ? 'Tomorrow' : 'in $days days'),
+                style: text.labelLarge?.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: today ? AppColors.goldDeep : AppColors.charcoal)),
           ],
         ),
       ),

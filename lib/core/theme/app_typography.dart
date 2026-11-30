@@ -5,6 +5,10 @@ import 'app_colors.dart';
 
 /// Manrope for display & headings, Inter for reading text.
 abstract final class AppTypography {
+  /// Where to find 🎂 🎉 🙏 when the text font has none: Apple's font on
+  /// iPhone/iPad, Google's on Android. Without it iOS can show a "?" box.
+  static const emojiFallback = ['Apple Color Emoji', 'Noto Color Emoji'];
+
   static TextStyle _manrope(double size, FontWeight weight,
           {double height = 1.2, double letterSpacing = 0, Color? color}) =>
       GoogleFonts.manrope(
@@ -13,7 +17,7 @@ abstract final class AppTypography {
         height: height,
         letterSpacing: letterSpacing,
         color: color ?? AppColors.charcoal,
-      );
+      ).copyWith(fontFamilyFallback: emojiFallback);
 
   static TextStyle _inter(double size, FontWeight weight,
           {double height = 1.45, double letterSpacing = 0, Color? color}) =>
@@ -23,7 +27,7 @@ abstract final class AppTypography {
         height: height,
         letterSpacing: letterSpacing,
         color: color ?? AppColors.charcoal,
-      );
+      ).copyWith(fontFamilyFallback: emojiFallback);
 
   static TextTheme textTheme() => TextTheme(
         // Display — hero heading & big numbers
@@ -66,7 +70,7 @@ abstract final class AppTypography {
         height: height,
         fontStyle: style,
         letterSpacing: letterSpacing,
-      );
+      ).copyWith(fontFamilyFallback: emojiFallback);
 
   /// Tabular numerals for statistics (Manrope figures stay aligned).
   static TextStyle stat(double size) => _manrope(size, FontWeight.w700,

@@ -8,6 +8,7 @@ import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/net_image.dart';
 import '../../../../core/widgets/pressable.dart';
 import 'hero_art.dart';
+import 'waving_hand.dart';
 
 /// Top of Home: the house photo sits behind the header on the right and
 /// dissolves into the ivory page; header and greeting sit on top.
@@ -118,8 +119,8 @@ class HomeHero extends StatelessWidget {
                               letterSpacing: -0.6),
                         ),
                         const SizedBox(width: 6),
-                        Text('👋',
-                            style: TextStyle(fontSize: context.rs(26))),
+                        // Gold on the light phone header (sun-yellow is for dark).
+                        WavingHand(size: context.rs(30), color: AppColors.gold),
                       ],
                     ),
                   ),

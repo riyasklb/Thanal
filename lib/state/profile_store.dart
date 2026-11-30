@@ -84,6 +84,7 @@ class ProfileStore extends ChangeNotifier {
       if (a.email != b.email || a.whatsapp != b.whatsapp) 'contact',
       if (a.address != b.address) 'address',
       if (a.dateOfBirth != b.dateOfBirth) 'date of birth',
+      if (a.shareBirthday != b.shareBirthday) 'birthday sharing',
       if (a.bloodGroup != b.bloodGroup) 'blood group',
       if (!listEquals(a.languages, b.languages)) 'languages',
       if (a.qualification != b.qualification ||

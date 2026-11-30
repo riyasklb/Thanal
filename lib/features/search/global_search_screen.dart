@@ -9,20 +9,26 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/monogram_avatar.dart';
 import '../../core/widgets/pressable.dart';
 import '../../core/widgets/resident_avatar.dart';
+import '../../core/widgets/throttled_network_image.dart';
 import '../../data/guests/donor.dart';
 import '../../data/insights/insights.dart';
 import '../../data/models.dart';
+import '../../data/staff/staff.dart';
+import '../../data/team/team.dart';
 import '../../state/app_scope.dart';
 import '../donors/donor_parts.dart';
 import '../donors/donor_profile_screen.dart';
 import '../residents/resident_profile_screen.dart';
 import '../shared/page_header.dart';
+import '../staff/staff_profile_screen.dart';
+import '../team/member_screen.dart';
 import '../visitors/visitor_records_screen.dart';
 
 enum _Kind {
   resident('Residents', Icons.people_alt_outlined),
   donor('Donors', Icons.volunteer_activism_outlined),
-  visitor('Visitors', Icons.how_to_reg_outlined);
+  visitor('Visitors', Icons.how_to_reg_outlined),
+  staff('Staff', Icons.badge_outlined);
 
   const _Kind(this.label, this.icon);
   final String label;
@@ -42,6 +48,8 @@ class _Hit {
     this.resident,
     this.donor,
     this.visitor,
+    this.member,
+    this.staff,
   });
 
   final _Kind kind;
@@ -54,10 +62,15 @@ class _Hit {
   final Resident? resident;
   final Donor? donor;
   final VisitorRecord? visitor;
+
+  /// Someone with a login (the team) — or only on the staff list.
+  final TeamMember? member;
+  final Staff? staff;
 }
 
-/// "Find anyone": residents, donors and visitors in one search — by name,
-/// phone, register number, room, place, group or a resident's relative.
+/// "Find anyone": residents, donors, visitors and staff in one search — by
+/// name, phone, register number, room, place, group, job or a resident's
+/// relative.
 /// On a tablet the full profile opens beside the results.
 class GlobalSearchScreen extends StatefulWidget {
   const GlobalSearchScreen({super.key});
@@ -114,7 +127,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final q = _q;
     final hits = <_Hit>[];
 
-    if (role.seesResidents && _scope != _Kind.donor && _scope != _Kind.visitor) {
+    if (role.seesResidents && _in(_Kind.resident)) {
       for (final r in app.store.items) {
         final s = _score(q, r.fullName, [
           r.id,
@@ -141,7 +154,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       }
     }
 
-    if (role.seesDonations && _scope != _Kind.resident && _scope != _Kind.visitor) {
+    if (role.seesDonations && _in(_Kind.donor)) {
       for (final d in app.guests.donors) {
         final s = _score(q, d.who, [
           d.name,
@@ -173,7 +186,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       }
     }
 
-    if (role.seesVisitors && _scope != _Kind.resident && _scope != _Kind.donor) {
+    if (role.seesVisitors && _in(_Kind.visitor)) {
       final records = VisitorRecord.group(
         guests: app.guests.all,
         residents: role.seesResidents ? app.store.items : const [],
@@ -203,10 +216,75 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       }
     }
 
+    if (_in(_Kind.staff)) hits.addAll(_staffHits(app, q, now));
+
     hits.sort((a, b) {
       final s = b.score.compareTo(a.score);
       return s != 0 ? s : b.at.compareTo(a.at);
     });
+    return hits;
+  }
+
+  bool _in(_Kind k) => _scope == null || _scope == k;
+
+  /// Everyone with a login, plus people only on the staff list (drivers,
+  /// cooks… who don't use the app). Each person once.
+  static List<(TeamMember?, Staff?)> _people(AppState app) {
+    final linked = {
+      for (final m in app.team.members)
+        if (m.staffId != null) m.staffId!
+    };
+    return [
+      for (final m in app.team.members) (m, app.staff.byId(m.staffId)),
+      for (final s in app.staff.all)
+        if (!linked.contains(s.id)) (null, s),
+    ];
+  }
+
+  List<_Hit> _staffHits(AppState app, String q, DateTime now) {
+    final hits = <_Hit>[];
+    for (final (m, st) in _people(app)) {
+      final name = m?.name ?? st!.name;
+      final job = m?.job ?? st?.role ?? m!.role.label;
+      final dept = m?.department ?? st?.department;
+      final phone = m?.phone ?? st?.phone ?? '';
+      final place = m?.workPlace ?? st?.workPlace ?? '';
+      final s = _score(q, name, [
+        m?.preferredName ?? '',
+        phone,
+        m?.whatsapp ?? '',
+        job,
+        m?.role.label ?? '',
+        dept?.label ?? '',
+        dept?.short ?? '',
+        place,
+        ...?m?.languages,
+        ...(m?.responsibilities ?? st?.responsibilities ?? const <String>[]),
+        m?.qualification ?? st?.qualification ?? '',
+      ]);
+      if (s == 0) continue;
+      final joined = m?.joined ?? st?.joined;
+      final isMe = m != null && app.team.isMe(m.userId);
+      hits.add(_Hit(
+        kind: _Kind.staff,
+        key: m != null ? 't:${m.userId}' : 's:${st!.id}',
+        title: isMe ? '$name (you)' : name,
+        subtitle: [
+          job,
+          if (dept != null) dept.short,
+          if (place.isNotEmpty) place,
+        ].join(' · '),
+        meta: [
+          if (phone.isNotEmpty) phone,
+          if (joined != null) 'Since ${joined.year}',
+          if (m == null) 'No app login',
+        ].join(' · '),
+        score: s,
+        at: joined ?? DateTime(2000),
+        member: m,
+        staff: st,
+      ));
+    }
     return hits;
   }
 
@@ -241,6 +319,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           residents: role.seesResidents ? app.store.items : const [],
           donors: app.guests.donors,
         ).where((v) => v.donorId == null || !role.seesDonations).length,
+      _Kind.staff: _people(app).length,
     };
 
     final list = _ResultsList(
@@ -292,6 +371,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           ResidentProfileScreen(residentId: h.resident!.id, embedded: true),
         _Kind.donor => DonorProfileScreen(donorId: h.donor!.id),
         _Kind.visitor => VisitorRecordView(record: h.visitor!, inPanel: true),
+        _Kind.staff => h.member != null
+            ? MemberScreen(userId: h.member!.userId)
+            : StaffProfileScreen(staffId: h.staff!.id),
       };
 
   void _openFull(BuildContext context, _Hit h) {
@@ -306,6 +388,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                   backgroundColor: AppColors.ivory,
                   body: VisitorRecordView(record: h.visitor!),
                 )));
+      case _Kind.staff:
+        if (h.member != null) {
+          MemberScreen.open(context, h.member!.userId);
+        } else {
+          StaffProfileScreen.open(context, h.staff!.id);
+        }
     }
   }
 }
@@ -365,7 +453,7 @@ class _SearchHeader extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Text('Residents, donors and visitors — one search',
+          Text('Residents, donors, visitors and staff — one search',
               style: text.bodyMedium?.copyWith(
                   color: AppColors.ivory.withValues(alpha: 0.8))),
           const SizedBox(height: 16),
@@ -389,7 +477,7 @@ class _SearchHeader extends StatelessWidget {
               onChanged: (_) => onChanged(),
               style: text.titleMedium,
               decoration: InputDecoration(
-                hintText: 'Name, phone, room, register no. or relative',
+                hintText: 'Name, phone, room, job or register no.',
                 filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
@@ -517,7 +605,8 @@ class _ResultsList extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
               child: Text(
                 'Tips: type part of a name (“thank”), the last digits of a phone, '
-                'a room (“Block D”), a register number, or a relative’s name to find who they visit.',
+                'a room (“Block D”), a register number, a job (“nurse”, “driver”), '
+                'or a relative’s name to find who they visit.',
                 style: text.bodySmall?.copyWith(height: 1.45),
               ),
             ),
@@ -600,6 +689,11 @@ class _BrowseTile extends StatelessWidget {
           AppColors.info,
           'Family, groups, volunteers and enquiries'
         ),
+      _Kind.staff => (
+          AppColors.blush,
+          AppColors.attention,
+          'Name, phone, job, department or ward'
+        ),
     };
     return Pressable(
       onTap: onTap,
@@ -665,6 +759,15 @@ class _HitCard extends StatelessWidget {
           size: 50,
           background: AppColors.mist,
           foreground: AppColors.info),
+      _Kind.staff => MonogramAvatar(
+          name: h.member?.name ?? h.staff!.name,
+          size: 50,
+          background: h.member?.role.tint ?? AppColors.blush,
+          foreground: h.member?.role.accent ?? AppColors.attention,
+          image: switch (h.member?.photoUrl ?? h.staff?.photoUrl) {
+            final url? => ThrottledNetworkImage(url),
+            null => null,
+          }),
     };
     return Pressable(
       onTap: onTap,
@@ -733,6 +836,12 @@ class _HitCard extends StatelessWidget {
 
   /// Status shown on the card, from the person's summary.
   (String?, Color, Color) _pill(BuildContext context, _Hit h) {
+    if (h.kind == _Kind.staff) {
+      final m = h.member;
+      if (m == null) return (null, AppColors.muted, AppColors.neutralSoft);
+      return (m.isHead ? 'Head · ${m.role.label}' : m.role.label,
+          m.role.accent, m.role.tint);
+    }
     final app = AppScope.of(context);
     final now = DateTime.now();
     final Insight? i = switch (h.kind) {
@@ -743,6 +852,7 @@ class _HitCard extends StatelessWidget {
       _Kind.donor =>
         DonorInsight.of(h.donor!, app.guests.recordFor(h.donor!.id), now),
       _Kind.visitor => VisitorInsight.of(h.visitor!, now),
+      _Kind.staff => null,
     };
     if (i == null) {
       final r = h.resident!;

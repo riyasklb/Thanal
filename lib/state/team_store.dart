@@ -25,6 +25,9 @@ class TeamStore extends ChangeNotifier {
   /// Everyone who has ever had a login, by user id — for "who did it".
   Map<String, Who> people = const {};
   List<TeamRequest> requests = const [];
+
+  /// Birthdays (month, day) by user id — only people who share them.
+  Map<String, (int, int)> birthdays = const {};
   bool loaded = false;
   String? error;
 
@@ -52,6 +55,7 @@ class TeamStore extends ChangeNotifier {
     _myRole = null;
     members = const [];
     people = const {};
+    birthdays = const {};
     requests = const [];
     loaded = false;
     error = null;
@@ -66,16 +70,48 @@ class TeamStore extends ChangeNotifier {
         api.requests(),
         // Names are a nicety: a failure here must not hide the team.
         api.people().catchError((_) => people),
+        // Before the database knows about birthdays, just show none.
+        api.birthdays().catchError((_) => birthdays),
       ]);
       members = results[0] as List<TeamMember>;
       requests = results[1] as List<TeamRequest>;
       people = results[2] as Map<String, Who>;
+      birthdays = results[3] as Map<String, (int, int)>;
       loaded = true;
       error = null;
     } catch (e) {
       error = '$e';
     }
     notifyListeners();
+  }
+
+  /// Days until [userId]'s next birthday (0 = today), or null if not shared.
+  int? daysToBirthday(String userId, [DateTime? now]) {
+    final md = birthdays[userId];
+    if (md == null) return null;
+    final n = now ?? DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    // 29 Feb celebrates on 28 Feb in other years.
+    DateTime on(int y) {
+      final leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+      return md == (2, 29) && !leap ? DateTime(y, 2, 28) : DateTime(y, md.$1, md.$2);
+    }
+
+    var next = on(today.year);
+    if (next.isBefore(today)) next = on(today.year + 1);
+    return next.difference(today).inDays;
+  }
+
+  /// Colleagues (still working here) with a birthday within [days], soonest first.
+  List<(Who, int)> upcomingBirthdays(int days, [DateTime? now]) {
+    final out = <(Who, int)>[];
+    for (final id in birthdays.keys) {
+      final who = people[id];
+      final d = daysToBirthday(id, now);
+      if (who == null || !who.active || d == null || d > days) continue;
+      out.add((who, d));
+    }
+    return out..sort((a, b) => a.$2.compareTo(b.$2));
   }
 
   Future<void> loadRequests() async {

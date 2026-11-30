@@ -52,6 +52,8 @@ Future<List<Attachment>> pickAttachments(
     AttachSource.file,
   },
   String? title,
+  /// Papers: after each photo, offer "Take another page".
+  bool pages = false,
 }) async {
   final source = await showModalBottomSheet<AttachSource>(
     context: context,
@@ -125,9 +127,31 @@ Future<List<Attachment>> pickAttachments(
     final files = <XFile>[];
     switch (source) {
       case AttachSource.camera:
-        final f = await picker.pickImage(
-            source: ImageSource.camera, imageQuality: 82, maxWidth: 2200);
-        if (f != null) files.add(f);
+        // A discharge summary is often 3 pages: keep the camera going.
+        while (true) {
+          final f = await picker.pickImage(
+              source: ImageSource.camera, imageQuality: 82, maxWidth: 2200);
+          if (f == null) break;
+          files.add(f);
+          if (!pages || !context.mounted) break;
+          final more = await showDialog<bool>(
+            context: context,
+            builder: (d) => AlertDialog(
+              title: Text('Page ${files.length} saved'),
+              content: const Text('Does this paper have another page?'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(d, false),
+                    child: const Text('That’s all')),
+                FilledButton.icon(
+                    onPressed: () => Navigator.pop(d, true),
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Take another page')),
+              ],
+            ),
+          );
+          if (more != true) break;
+        }
       case AttachSource.video:
         final f = await picker.pickVideo(
             source: ImageSource.camera,
@@ -272,20 +296,34 @@ Widget _attachmentImage(Attachment a,
     {BoxFit? fit, int? cacheWidth, ImageErrorWidgetBuilder? errorBuilder}) {
   if (_isWeb(a.path)) {
     return Image.network(a.path,
+        // Links are re-signed on refresh: keep showing the old picture
+        // until the new one arrives, instead of flashing black.
+        gaplessPlayback: true,
         fit: fit,
         cacheWidth: cacheWidth,
         errorBuilder: errorBuilder,
+        // The spinner sits over whatever is showing (the old picture
+        // while a re-signed link loads), not in place of it.
         loadingBuilder: (_, child, progress) => progress == null
             ? child
-            : const Center(
-                child: SizedBox(
+            : Stack(alignment: Alignment.center, fit: StackFit.passthrough, children: [
+                child,
+                const SizedBox(
                     width: 22,
                     height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2))));
+                    child: CircularProgressIndicator(strokeWidth: 2)),
+              ]));
   }
   return Image.file(File(a.path),
       fit: fit, cacheWidth: cacheWidth, errorBuilder: errorBuilder);
 }
+
+/// A photo attachment's picture, on the phone or online (for viewers and
+/// galleries outside this file).
+Widget attachmentImage(Attachment a,
+        {BoxFit? fit, int? cacheWidth, ImageErrorWidgetBuilder? errorBuilder}) =>
+    _attachmentImage(a,
+        fit: fit, cacheWidth: cacheWidth, errorBuilder: errorBuilder);
 
 class _PhotoViewer extends StatelessWidget {
   const _PhotoViewer({required this.attachment});

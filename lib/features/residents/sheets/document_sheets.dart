@@ -1,191 +1,351 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/widgets/toast.dart';
-
 import '../../../core/media/attachments.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_typography.dart';
-import '../../../core/utils/formatters.dart';
+import '../../../data/documents/doc_types.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
+import '../../shared/by_line.dart';
+import '../documents/doc_forms.dart';
+import '../documents/document_viewer.dart';
+import '../documents/papers_checklist.dart';
 import '../widgets/profile_parts.dart';
 
-const _categories = [
-  ('ID proof', Icons.badge_outlined),
-  ('Prescription', Icons.receipt_long_outlined),
-  ('Lab / scan report', Icons.biotech_outlined),
-  ('Hospital discharge', Icons.local_hospital_outlined),
-  ('Medical papers', Icons.medical_information_outlined),
-  ('Photos & videos', Icons.perm_media_outlined),
-  ('Police letter', Icons.local_police_outlined),
-  ('CWC order', Icons.gavel_rounded),
-  ('Consent & undertaking', Icons.draw_outlined),
-  ('Other', Icons.folder_outlined),
-];
+export '../../../data/documents/doc_types.dart' show medicalCategories;
+export '../documents/doc_forms.dart' show showAddDocumentFlow;
 
-/// Files that belong in Medical records on the Health tab.
-const medicalCategories = {
-  'Prescription',
-  'Lab / scan report',
-  'Hospital discharge',
-  'Medical papers',
-};
-
-/// Choose what kind of file it is, then capture or pick it. [only] limits
-/// the choice (e.g. to [medicalCategories] on the Health tab).
-Future<void> showAddDocumentFlow(BuildContext context, Resident r,
-    {Set<String>? only}) async {
-  final category = await showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    backgroundColor: AppColors.ivory,
-    builder: (context) {
-      final text = Theme.of(context).textTheme;
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('What are you adding?',
-                  style: AppTypography.serif(22, height: 1.2)),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final (label, icon) in _categories)
-                    if ((only == null || only.contains(label)) &&
-                        (r.careType.isMinor || label != 'CWC order'))
-                      ActionChip(
-                        avatar: Icon(icon, size: 18, color: AppColors.forest),
-                        label: Text(label),
-                        labelStyle: text.labelLarge,
-                        backgroundColor: AppColors.surface,
-                        side: const BorderSide(color: AppColors.hairline),
-                        shape: const StadiumBorder(),
-                        onPressed: () => Navigator.pop(context, label),
-                      ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-  if (category == null || !context.mounted) return;
-  final files = await pickAttachments(
-    context,
-    category: category,
-    sources: category == 'Photos & videos'
-        ? const {AttachSource.camera, AttachSource.video, AttachSource.gallery}
-        : const {AttachSource.camera, AttachSource.gallery, AttachSource.file},
-  );
-  if (files.isEmpty || !context.mounted) return;
-  await AppScope.read(context).store.addAttachments(r.id, files);
-  showToast('Added to $category.',
-      title: '${files.length} file${files.length == 1 ? '' : 's'} added');
-}
-
-/// "Documents & media" on the profile — grouped by category.
-class DocumentsCard extends StatelessWidget {
+/// "Documents & media" on the profile: the papers checklist, then every
+/// file as a card — filter by Papers, Medical or Photos & videos, tap to
+/// see it full screen.
+class DocumentsCard extends StatefulWidget {
   const DocumentsCard(
       {super.key, required this.resident, this.only, this.emptyText});
 
   final Resident resident;
 
-  /// Show only these categories.
+  /// Show only these categories (no checklist, no filters).
   final Set<String>? only;
   final String? emptyText;
 
-  Future<void> _confirmRemove(BuildContext context, Attachment a) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Remove this file?'),
-        content: Text('${a.name} will be removed from ${resident.displayName}’s record.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Keep')),
-          TextButton(
-              onPressed: () => Navigator.pop(c, true),
-              style: TextButton.styleFrom(foregroundColor: AppColors.attention),
-              child: const Text('Remove')),
-        ],
-      ),
-    );
-    if (ok == true && context.mounted) {
-      await AppScope.read(context).store.removeAttachment(resident.id, a.id);
-    }
-  }
+  @override
+  State<DocumentsCard> createState() => _DocumentsCardState();
+}
+
+class _DocumentsCardState extends State<DocumentsCard> {
+  static const _firstFew = 8;
+  DocGroup? _group;
+  bool _all = false;
+
+  void _open(List<Attachment> files, int index) => openDocumentViewer(
+        context,
+        residentId: widget.resident.id,
+        ids: [for (final f in files) f.id],
+        index: index,
+      );
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final r = widget.resident;
+    final only = widget.only;
+    if (!canKeepPapers(context)) {
+      return const SoftEmpty(
+          icon: Icons.lock_outline_rounded,
+          text: 'Papers and medical files are kept by nurses and managers.');
+    }
+
     final files = [
-      for (final a in resident.attachments)
-        if (only == null || only!.contains(a.category)) a
-    ];
-    if (files.isEmpty) {
-      return SoftEmpty(
-          icon: Icons.folder_open_outlined,
-          text: emptyText ??
-              'No documents yet. Add ID proof, referral letters or medical papers.');
-    }
-    final byCategory = <String, List<Attachment>>{};
+      for (final a in r.attachments)
+        if (only == null || only.contains(a.category)) a
+    ]..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+    final counts = <DocGroup, int>{};
     for (final a in files) {
-      (byCategory[a.category] ??= []).add(a);
+      final g = docTypeOf(a.category).group;
+      counts[g] = (counts[g] ?? 0) + 1;
     }
-    return InfoCard(children: [
-      for (final (i, e) in byCategory.entries.indexed)
-        Padding(
-          padding: EdgeInsets.fromLTRB(14, 12, 14, i == byCategory.length - 1 ? 14 : 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${e.key} · ${e.value.length}',
-                  style: text.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
+    // A filter whose files were all removed falls back to All.
+    final group = counts.containsKey(_group) ? _group : null;
+    final shown = group == null
+        ? files
+        : [for (final a in files) if (docTypeOf(a.category).group == group) a];
+    final visible = _all ? shown : shown.take(_firstFew).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (only == null) ...[
+          PapersChecklist(
+            resident: r,
+            canEdit: true,
+            onOpen: (list) => _open(list, 0),
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (files.isEmpty)
+          SoftEmpty(
+              icon: Icons.folder_open_outlined,
+              text: widget.emptyText ??
+                  'No files yet. Photograph papers as they come in — they are kept safe here.')
+        else ...[
+          if (only == null && counts.length > 1) ...[
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
                 children: [
-                  for (final a in e.value)
-                    SizedBox(
-                      width: 72,
-                      child: GestureDetector(
-                        onLongPress: () => _confirmRemove(context, a),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            AttachmentThumb(
-                              attachment: a,
-                              size: 72,
-                              onTap: () => openAttachment(context, a),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(Formatters.shortDate(a.addedAt),
-                                style: text.bodySmall?.copyWith(fontSize: 11)),
-                            // Who added it — tiny, under the date.
-                            if (AppScope.of(context).team.who(a.by) case final w?)
-                              Text(
-                                  AppScope.of(context).team.isMe(a.by) ? 'by you' : 'by ${w.name}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.bodySmall?.copyWith(
-                                      fontSize: 11, color: AppColors.charcoal)),
-                          ],
+                  _Filter(
+                      label: 'All · ${files.length}',
+                      selected: group == null,
+                      onTap: () => setState(() => _group = null)),
+                  for (final g in DocGroup.values)
+                    if (counts[g] case final n?)
+                      _Filter(
+                          label: '${g.label} · $n',
+                          icon: g.icon,
+                          selected: group == g,
+                          onTap: () => setState(() => _group = g)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          LayoutBuilder(builder: (context, box) {
+            final cols = (box.maxWidth / 190).floor().clamp(2, 6);
+            const gap = 12.0;
+            final w = (box.maxWidth - (cols - 1) * gap) / cols;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final (i, a) in visible.indexed)
+                  SizedBox(
+                    width: w,
+                    child: _DocCard(
+                        attachment: a, onTap: () => _open(shown, i)),
+                  ),
+              ],
+            );
+          }),
+          if (shown.length > _firstFew)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: TextButton.icon(
+                onPressed: () => setState(() => _all = !_all),
+                icon: Icon(_all
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded),
+                label: Text(_all ? 'Show fewer' : 'See all ${shown.length}',
+                    style: text.labelLarge),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Filter extends StatelessWidget {
+  const _Filter(
+      {required this.label,
+      required this.selected,
+      required this.onTap,
+      this.icon});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          avatar: icon == null
+              ? null
+              : Icon(icon,
+                  size: 16,
+                  color: selected ? AppColors.ivory : AppColors.forest),
+          label: Text(label),
+          selected: selected,
+          showCheckmark: false,
+          onSelected: (_) => onTap(),
+          selectedColor: AppColors.forest,
+          backgroundColor: AppColors.surface,
+          side: BorderSide(
+              color: selected ? AppColors.forest : AppColors.hairline),
+          labelStyle: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: selected ? AppColors.ivory : AppColors.charcoal),
+          shape: const StadiumBorder(),
+        ),
+      );
+}
+
+/// One file: a big preview, what it is, its date and who added it.
+class _DocCard extends StatelessWidget {
+  const _DocCard({required this.attachment, required this.onTap});
+  final Attachment attachment;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final a = attachment;
+    final team = AppScope.of(context).team;
+    final who = team.who(a.by);
+    final now = DateTime.now();
+    final expired = a.expiredOn(now);
+    final soon = !expired &&
+        a.expiresOn != null &&
+        a.expiresOn!.isBefore(now.add(const Duration(days: 30)));
+    final sub = [
+      if (a.title.trim().isNotEmpty) a.category,
+      a.docDate != null ? 'Dated ${docDay(a.docDate!)}' : 'Added ${whenSaid(a.addedAt)}',
+    ].join(' · ');
+
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+            color: expired ? AppColors.attention : AppColors.hairline,
+            width: expired ? 1.4 : 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 4 / 3,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _Preview(a),
+                  if (a.kind == AttachmentKind.video)
+                    const Center(
+                      child: CircleAvatar(
+                        radius: 18,
+                        backgroundColor: Color(0x99000000),
+                        child: Icon(Icons.play_arrow_rounded,
+                            color: Colors.white),
+                      ),
+                    ),
+                  if (expired || soon)
+                    Positioned(
+                      left: 8,
+                      top: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: expired ? AppColors.attention : AppColors.warning,
+                          borderRadius: BorderRadius.circular(99),
                         ),
+                        child: Text(
+                            expired
+                                ? 'Expired'
+                                : 'Runs out ${docDay(a.expiresOn!)}',
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700)),
                       ),
                     ),
                 ],
               ),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(a.label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.charcoal,
+                          height: 1.25)),
+                  const SizedBox(height: 2),
+                  Text(sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodySmall?.copyWith(fontSize: 12)),
+                  if (who != null) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        WhoAvatar(who: who, size: 16),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                              team.isMe(a.by) ? 'by you' : 'by ${who.name}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(
+                                  fontSize: 11.5,
+                                  color: AppColors.textSecondary)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
-    ]);
+      ),
+    );
+  }
+}
+
+class _Preview extends StatelessWidget {
+  const _Preview(this.a);
+  final Attachment a;
+
+  @override
+  Widget build(BuildContext context) {
+    final tile = _iconTile();
+    if (a.kind != AttachmentKind.photo) return tile;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return ColoredBox(
+      color: AppColors.cream,
+      child: attachmentImage(a,
+          fit: BoxFit.cover,
+          cacheWidth: (240 * dpr).round(),
+          errorBuilder: (_, _, _) => tile),
+    );
+  }
+
+  Widget _iconTile() {
+    final video = a.kind == AttachmentKind.video;
+    final ext = a.name.contains('.') ? a.name.split('.').last.toUpperCase() : '';
+    final pdf = ext == 'PDF';
+    return Container(
+      color: video ? AppColors.forest : AppColors.sand,
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            video
+                ? Icons.videocam_rounded
+                : pdf
+                    ? Icons.picture_as_pdf_outlined
+                    : docTypeOf(a.category).icon,
+            size: 36,
+            color: video ? AppColors.sun : AppColors.goldDeep,
+          ),
+          if (!video && ext.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(ext,
+                style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.goldDeep)),
+          ],
+        ],
+      ),
+    );
   }
 }

@@ -71,6 +71,8 @@ class ResidentsApi {
   static DateTime _date(Object? v) =>
       v == null ? DateTime.now() : DateTime.parse(v as String);
 
+  static String? _dayOrNull(DateTime? d) => d == null ? null : _day(d);
+
   static String _day(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -134,6 +136,12 @@ class ResidentsApi {
       room: r['room'] as String? ?? '',
       roomId: r['room_id'] as String?,
       admittedBy: r['created_by'] as String?,
+      papersNeeded: [for (final x in (r['papers_needed'] as List? ?? const [])) '$x'],
+      papersUnavailable: {
+        if (r['papers_unavailable'] is Map)
+          for (final e in (r['papers_unavailable'] as Map).entries)
+            '${e.key}': '${e.value}',
+      },
       bedNo: (r['bed_no'] as num?)?.toInt(),
       admittedOn: _time(r['admitted_on']),
       status: _enum(ResidentStatus.values, r['status'], ResidentStatus.present),
@@ -248,6 +256,11 @@ class ResidentsApi {
             addedAt: _time(d['added_at']),
             sizeBytes: (d['size_bytes'] as num?)?.toInt() ?? 0,
             by: d['created_by'] as String?,
+            title: d['title'] as String? ?? '',
+            docDate: d['doc_date'] == null ? null : _date(d['doc_date']),
+            expiresOn: d['expires_on'] == null ? null : _date(d['expires_on']),
+            notes: d['notes'] as String? ?? '',
+            updatedBy: d['updated_by'] as String?,
           ),
       ],
     );
@@ -388,6 +401,10 @@ class ResidentsApi {
         'name': f.name,
         'size_bytes': f.sizeBytes,
         'added_at': f.addedAt.toUtc().toIso8601String(),
+        'title': f.title.trim(),
+        'doc_date': _dayOrNull(f.docDate),
+        'expires_on': _dayOrNull(f.expiresOn),
+        'notes': f.notes.trim(),
       });
     }
     if (rows.isNotEmpty) await _db.from('resident_documents').insert(rows);
@@ -460,6 +477,11 @@ class ResidentsApi {
         },
       });
       uuid = (res as Map)['id'] as String;
+      if (r.papersNeeded.isNotEmpty) {
+        await _db
+            .from('residents')
+            .update({'papers_needed': r.papersNeeded}).eq('id', uuid);
+      }
     } catch (e) {
       _fail(e, 'Couldn’t admit. Please try again.');
     }
@@ -722,6 +744,39 @@ class ResidentsApi {
       });
     } catch (e) {
       _fail(e, 'Couldn’t upload the files.');
+    }
+    return _fetch(uuid);
+  }
+
+  /// Change what a file is called, its kind, dates or note.
+  Future<Resident> updateDocument(String registerNo, Attachment a) async {
+    final uuid = _rid(registerNo);
+    try {
+      await _db.from('resident_documents').update({
+        'category': a.category,
+        'title': a.title.trim(),
+        'doc_date': _dayOrNull(a.docDate),
+        'expires_on': _dayOrNull(a.expiresOn),
+        'notes': a.notes.trim(),
+      }).eq('id', a.id);
+    } catch (e) {
+      _fail(e, 'Couldn’t save the details.');
+    }
+    return _fetch(uuid);
+  }
+
+  /// Which papers they should have, and which can't be had (with reason).
+  Future<Resident> savePapers(String registerNo,
+      {required List<String> needed,
+      required Map<String, String> unavailable}) async {
+    final uuid = _rid(registerNo);
+    try {
+      await _db.from('residents').update({
+        'papers_needed': needed,
+        'papers_unavailable': unavailable,
+      }).eq('id', uuid);
+    } catch (e) {
+      _fail(e, 'Couldn’t save the papers list.');
     }
     return _fetch(uuid);
   }

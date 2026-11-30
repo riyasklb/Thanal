@@ -331,6 +331,15 @@ class ResidentsStore extends ChangeNotifier {
   Future<Resident> removeAttachment(String id, String attachmentId) =>
       _apply(api.removeAttachment(id, attachmentId), 'Removed a document');
 
+  Future<Resident> updateDocument(String id, Attachment a) =>
+      _apply(api.updateDocument(id, a), 'Changed a document’s details');
+
+  Future<Resident> savePapers(String id,
+          {required List<String> needed,
+          required Map<String, String> unavailable}) =>
+      _apply(api.savePapers(id, needed: needed, unavailable: unavailable),
+          'Updated papers to keep');
+
   @override
   void dispose() {
     _debounce?.cancel();

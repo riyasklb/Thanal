@@ -158,12 +158,12 @@ List<Widget> overviewTab(BuildContext context, Resident r,
       ),
     ProfileSection(
       title: 'Documents & media',
-      subtitle: r.attachments.isEmpty
-          ? null
-          : '${r.attachments.length} on file · hold a file to remove',
-      actionLabel: 'Add',
+      subtitle: 'Papers to keep, medical files, photos & videos',
+      actionLabel: AppScope.of(context).auth.role.seesHealth ? 'Add' : null,
       actionIcon: Icons.add_rounded,
-      onAction: () => showAddDocumentFlow(context, r),
+      onAction: AppScope.of(context).auth.role.seesHealth
+          ? () => showAddDocumentFlow(context, r)
+          : null,
       child: DocumentsCard(resident: r),
     ),
     if (r.belongings.isNotEmpty)

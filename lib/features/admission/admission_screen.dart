@@ -210,6 +210,11 @@ class _AdmissionScreenState extends State<AdmissionScreen> {
       room: d.roomId == null ? '' : d.bed!,
       roomId: d.roomId,
       bedNo: d.bedNo,
+      // The papers this arrival needs stay on their checklist.
+      papersNeeded: [
+        for (final slot in d.docSlots)
+          if (slot.category != 'Medical papers') slot.category
+      ],
       admittedOn: d.arrivedAt,
       status: d.condition == ArrivalCondition.hospitalNow
           ? ResidentStatus.hospital

@@ -443,7 +443,56 @@ class Attachment {
     required this.addedAt,
     this.sizeBytes = 0,
     this.by,
+    this.title = '',
+    this.docDate,
+    this.expiresOn,
+    this.notes = '',
+    this.updatedBy,
   });
+
+  /// What it is, in words: "Discharge summary — Taluk Hospital".
+  final String title;
+
+  /// The date written on the paper (not when it was added).
+  final DateTime? docDate;
+
+  /// When it runs out (medical fitness certificate, court order…).
+  final DateTime? expiresOn;
+  final String notes;
+
+  /// Who last changed the details.
+  final String? updatedBy;
+
+  /// The title, or the kind of paper when there is none.
+  String get label => title.trim().isEmpty ? category : title.trim();
+
+  bool expiredOn(DateTime now) =>
+      expiresOn != null && expiresOn!.isBefore(DateTime(now.year, now.month, now.day));
+
+  Attachment copyWith({
+    String? category,
+    String? title,
+    DateTime? docDate,
+    DateTime? expiresOn,
+    bool clearDocDate = false,
+    bool clearExpiry = false,
+    String? notes,
+  }) =>
+      Attachment(
+        id: id,
+        category: category ?? this.category,
+        kind: kind,
+        path: path,
+        name: name,
+        addedAt: addedAt,
+        sizeBytes: sizeBytes,
+        by: by,
+        title: title ?? this.title,
+        docDate: clearDocDate ? null : docDate ?? this.docDate,
+        expiresOn: clearExpiry ? null : expiresOn ?? this.expiresOn,
+        notes: notes ?? this.notes,
+        updatedBy: updatedBy,
+      );
 
   /// Login id of the person who recorded it (null on old records).
   final String? by;
@@ -559,7 +608,15 @@ class Resident {
     this.roomId,
     this.bedNo,
     this.admittedBy,
+    this.papersNeeded = const [],
+    this.papersUnavailable = const {},
   });
+
+  /// Papers that should be on file (from the admission and care type).
+  final List<String> papersNeeded;
+
+  /// Papers that can't be had, with the reason ("No ID — found on the street").
+  final Map<String, String> papersUnavailable;
 
   /// Login id of the person who admitted them (null on old records).
   final String? admittedBy;
@@ -721,6 +778,8 @@ class Resident {
         roomId: roomId ?? this.roomId,
         bedNo: bedNo ?? this.bedNo,
         admittedBy: admittedBy,
+        papersNeeded: papersNeeded,
+        papersUnavailable: papersUnavailable,
         admittedOn: admittedOn,
         status: status ?? this.status,
         mobility: mobility ?? this.mobility,

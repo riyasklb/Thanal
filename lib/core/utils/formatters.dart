@@ -57,6 +57,54 @@ abstract final class Formatters {
     return '₹${parts.join(',')},$last3';
   }
 
+  /// Short, for big figures on cards: under a lakh in full ("₹45,000"),
+  /// then lakh and crore the Indian way — "₹1.5 L", "₹1.02 Cr".
+  static String inrShort(int amount) {
+    String trim(double v) {
+      final t = v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+      return t.contains('.')
+          ? t.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '')
+          : t;
+    }
+
+    if (amount >= 10000000) return '₹${trim(amount / 10000000)} Cr';
+    if (amount >= 100000) return '₹${trim(amount / 100000)} L';
+    return inr(amount);
+  }
+
+  /// In words, as on a cheque or receipt: 150000 → "one lakh fifty thousand".
+  static String inWords(int n) {
+    if (n == 0) return 'zero';
+    const ones = [
+      '', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight',
+      'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen',
+      'sixteen', 'seventeen', 'eighteen', 'nineteen',
+    ];
+    const tens = [
+      '', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy',
+      'eighty', 'ninety',
+    ];
+    String upTo99(int x) => x < 20
+        ? ones[x]
+        : '${tens[x ~/ 10]}${x % 10 == 0 ? '' : '-${ones[x % 10]}'}';
+    String upTo999(int x) => [
+          if (x >= 100) '${ones[x ~/ 100]} hundred',
+          if (x % 100 != 0) upTo99(x % 100),
+        ].join(' ');
+
+    final parts = <String>[];
+    final crore = n ~/ 10000000;
+    final lakh = n % 10000000 ~/ 100000;
+    final thousand = n % 100000 ~/ 1000;
+    final rest = n % 1000;
+    // Above 99 crore the crore count reads like any number ("one hundred crore").
+    if (crore > 0) parts.add('${crore > 99 ? inWords(crore) : upTo99(crore)} crore');
+    if (lakh > 0) parts.add('${upTo99(lakh)} lakh');
+    if (thousand > 0) parts.add('${upTo99(thousand)} thousand');
+    if (rest > 0) parts.add(upTo999(rest));
+    return parts.join(' ');
+  }
+
   /// 1246 → "1,246"
   static String number(int v) {
     final s = v.toString();
@@ -111,6 +159,9 @@ abstract final class Formatters {
   static String shortDate(DateTime d) => '${d.day} ${_months[d.month - 1]}';
 
   /// "2 Dec 2024"
+  /// "Nov"
+  static String month(DateTime d) => _months[d.month - 1];
+
   static String fullDate(DateTime d) =>
       '${d.day} ${_months[d.month - 1]} ${d.year}';
 

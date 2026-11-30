@@ -1004,23 +1004,6 @@ class Moment {
 }
 
 @immutable
-class HouseEvent {
-  const HouseEvent({
-    required this.date,
-    required this.title,
-    required this.time,
-    required this.place,
-    this.imageUrl,
-  });
-
-  final DateTime date;
-  final String title;
-  final String time;
-  final String place;
-  final String? imageUrl;
-}
-
-@immutable
 class HouseUpdate {
   const HouseUpdate({
     required this.title,

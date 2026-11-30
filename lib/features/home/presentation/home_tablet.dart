@@ -8,7 +8,9 @@ import '../../../core/widgets/monogram_avatar.dart';
 import '../../../core/widgets/net_image.dart';
 import '../../../core/widgets/pressable.dart';
 import '../../../core/widgets/side_nav.dart';
+import '../../../data/events/house_event.dart';
 import '../../../data/models.dart';
+import '../../events/event_parts.dart';
 import 'widgets/hero_art.dart';
 import 'widgets/waving_hand.dart';
 
@@ -68,7 +70,8 @@ class TabletHome extends StatelessWidget {
   final String heroImage;
   final List<TabletStat> stats;
   final List<Moment> moments;
-  final HouseEvent event;
+  /// The next event, or null when nothing is planned.
+  final HouseEvent? event;
   final HouseUpdate? update;
   final Future<void> Function() onRefresh;
   final VoidCallback onNotifications;
@@ -804,14 +807,17 @@ class _EventSection extends StatelessWidget {
     required this.onAll,
   });
 
-  final HouseEvent event;
+  final HouseEvent? event;
   final double height;
   final VoidCallback onTap;
   final VoidCallback onAll;
 
   @override
   Widget build(BuildContext context) {
-    final d = event.date;
+    final event = this.event;
+    if (event == null) return _empty(context);
+    final now = DateTime.now();
+    final d = event.startsAt;
     final month = Formatters.monthsShort[d.month - 1];
     final day = Formatters.weekdaysShort[d.weekday - 1];
 
@@ -825,7 +831,7 @@ class _EventSection extends StatelessWidget {
           onTap: onTap,
           pressedScale: 0.99,
           semanticLabel:
-              '${event.title}, ${Formatters.longDate(d)}, ${event.time}, ${event.place}. View details',
+              '${event.title}, ${Formatters.longDate(d)}, ${event.timeLabel}, ${event.place}. ${eventWhen(event, now)}. View details',
           child: Container(
             height: height,
             decoration: BoxDecoration(
@@ -844,12 +850,11 @@ class _EventSection extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (event.imageUrl != null)
-                  FractionallySizedBox(
-                    alignment: Alignment.centerRight,
-                    widthFactor: 0.42,
-                    child: NetImage(event.imageUrl!),
-                  ),
+                FractionallySizedBox(
+                  alignment: Alignment.centerRight,
+                  widthFactor: 0.42,
+                  child: NetImage(event.kind.image),
+                ),
                 const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -909,11 +914,14 @@ class _EventSection extends StatelessWidget {
                             const SizedBox(height: 8),
                             _IconLine(
                                 icon: Icons.schedule_rounded,
-                                text: event.time),
-                            const SizedBox(height: 4),
-                            _IconLine(
-                                icon: Icons.location_on_outlined,
-                                text: event.place),
+                                text: event.timeLabel),
+                            if (event.place.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              _IconLine(
+                                  icon: Icons.location_on_outlined,
+                                  text: event.place),
+                            ],
+
                           ],
                         ),
                       ),
@@ -927,6 +935,64 @@ class _EventSection extends StatelessWidget {
       ],
     );
   }
+
+  /// Nothing planned yet: an invitation to plan, not a blank space.
+  Widget _empty(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SectionTitle(
+              title: 'Upcoming Events', action: 'View all', onAction: onAll),
+          const SizedBox(height: 12),
+          Pressable(
+            onTap: onAll,
+            pressedScale: 0.99,
+            semanticLabel: 'No events planned. Plan one',
+            child: Container(
+              height: height,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: AppColors.hairline, width: 1.5),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: const BoxDecoration(
+                        color: AppColors.sand, shape: BoxShape.circle),
+                    child: const Icon(Icons.celebration_outlined,
+                        size: 30, color: AppColors.goldDeep),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Nothing planned yet',
+                            style: GoogleFonts.inter(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.charcoal)),
+                        const SizedBox(height: 4),
+                        Text(
+                            'Plan the next celebration, medical camp or visit — with a checklist for the team.',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                                fontSize: 13.5, color: AppColors.textSecondary)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
 }
 
 class _IconLine extends StatelessWidget {

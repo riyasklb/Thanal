@@ -6,19 +6,24 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/chevron_button.dart';
 import '../../../../core/widgets/pressable.dart';
-import '../../../../data/models.dart';
+import '../../../../data/events/house_event.dart';
+import '../../../events/event_parts.dart';
 
 /// Next celebration — one calm row: gold date tile · details · chevron.
 class EventCard extends StatelessWidget {
   const EventCard({super.key, required this.event, this.onTap});
 
-  final HouseEvent event;
+  /// Null when nothing is planned — then it invites planning one.
+  final HouseEvent? event;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final d = event.date;
+    final event = this.event;
+    if (event == null) return _empty(context);
+    final now = DateTime.now();
+    final d = event.startsAt;
     final day = Formatters.weekdaysShort[d.weekday - 1];
     final month = Formatters.monthsShort[d.month - 1];
 
@@ -28,7 +33,7 @@ class EventCard extends StatelessWidget {
         onTap: onTap,
         pressedScale: 0.985,
         semanticLabel:
-            '${event.title}, ${Formatters.longDate(d)}, ${event.time}, ${event.place}. View details',
+            '${event.title}, ${Formatters.longDate(d)}, ${event.timeLabel}, ${event.place}. ${eventWhen(event, now)}. View details',
         child: Container(
           padding: const EdgeInsets.all(10),
           decoration: HomeCard.decoration(),
@@ -71,15 +76,57 @@ class EventCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis),
                     const SizedBox(height: 5),
-                    _Meta(icon: Icons.schedule_rounded, text: event.time),
-                    const SizedBox(height: 3),
-                    _Meta(icon: Icons.location_on_outlined, text: event.place),
+                    _Meta(icon: Icons.schedule_rounded, text: event.timeLabel),
+                    if (event.place.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      _Meta(icon: Icons.location_on_outlined, text: event.place),
+                    ],
+
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               const ChevronButton(),
               const SizedBox(width: 2),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+  Widget _empty(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: AppSpacing.pagePadding,
+      child: Pressable(
+        onTap: onTap,
+        pressedScale: 0.985,
+        semanticLabel: 'No events planned. Plan one',
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: HomeCard.decoration(),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: const BoxDecoration(
+                    color: AppColors.sand, shape: BoxShape.circle),
+                child: const Icon(Icons.celebration_outlined,
+                    color: AppColors.goldDeep),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Nothing planned yet', style: text.titleSmall),
+                    Text('Plan the next celebration or visit',
+                        style: text.bodySmall),
+                  ],
+                ),
+              ),
+              const ChevronButton(),
             ],
           ),
         ),

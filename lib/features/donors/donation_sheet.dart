@@ -14,6 +14,7 @@ import '../../data/guests/guest_visit.dart';
 import '../../state/app_scope.dart';
 import '../visitors/guest_sheets.dart' show sendThankYou;
 import 'donor_link.dart';
+import 'amount_check.dart';
 
 /// What arrived without anyone visiting.
 enum _Kind {
@@ -259,7 +260,12 @@ class _DonationFormState extends State<_DonationForm> {
             controller: _amount,
             prefixIcon: Icons.currency_rupee_rounded,
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(10),
+            ],
+            helper: amountInWords(_amount.text),
+            warn: _amountValue >= bigAmount,
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -426,6 +432,11 @@ class _DonationFormState extends State<_DonationForm> {
           onPressed: missing.isNotEmpty
               ? null
               : () async {
+                  if (_money &&
+                      !await confirmBigAmount(context, _amountValue)) {
+                    return;
+                  }
+                  if (!context.mounted) return;
                   final guests = AppScope.read(context).guests;
                   var donorId = _donor?.id;
                   if (_donor == null && _saveProfile) {

@@ -16,6 +16,7 @@ import '../../data/guests/guest_visit.dart';
 import '../../state/app_scope.dart';
 import '../donors/donor_link.dart';
 import '../residents/sheets/visitor_sheets.dart';
+import '../donors/amount_check.dart';
 
 /// Who walks the guest round: the person at the gate first, then roles.
 List<String> _escorts(BuildContext context) => [
@@ -454,6 +455,11 @@ class _GuestFormState extends State<_GuestForm> {
           onPressed: missing.isNotEmpty
               ? null
               : () async {
+                  if (!await confirmBigAmount(
+                      context, int.tryParse(_amount.text) ?? 0)) {
+                    return;
+                  }
+                  if (!context.mounted) return;
                   final guests = AppScope.read(context).guests;
                   String? donorId;
                   if (_donor == null && _saveProfile) {
@@ -839,8 +845,10 @@ class _CheckOutGuestFormState extends State<_CheckOutGuestForm> {
           label: 'Check out',
           icon: Icons.logout_rounded,
           onPressed: blocked ? null : () async {
-            final guests = AppScope.read(context).guests;
             final amount = int.tryParse(_amount.text) ?? 0;
+            if (!await confirmBigAmount(context, amount)) return;
+            if (!context.mounted) return;
+            final guests = AppScope.read(context).guests;
             final done = await guests.checkOut(
               g.id,
               items: _items,
@@ -1235,8 +1243,10 @@ class _AmountRow extends StatelessWidget {
                 keyboardType: TextInputType.number,
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(8),
+                  LengthLimitingTextInputFormatter(10),
                 ],
+                helper: amountInWords(amount.text),
+                warn: (int.tryParse(amount.text) ?? 0) >= bigAmount,
                 onChanged: (_) => onChanged(),
               ),
             ),

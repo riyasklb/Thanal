@@ -26,6 +26,7 @@ import '../profile/my_profile_screen.dart';
 import '../staff/staff_screen.dart';
 import '../team/team_screen.dart';
 import '../visitors/visitors_screen.dart';
+import '../events/events_screen.dart';
 
 /// What a role needs to see a module.
 enum _Needs { any, health, donations, admin }
@@ -54,6 +55,7 @@ class _Module {
 }
 
 const _ready = {
+  'Events',
   'Rooms & beds',
   'Care today',
   'Visitors',
@@ -87,6 +89,8 @@ const _groups = <(String, List<_Module>)>[
         _Needs.health),
   ]),
   ('People', [
+    _Module('Events', 'Celebrations, camps, visits — with checklists',
+        Icons.celebration_outlined, AppColors.sand, AppColors.goldDeep),
     _Module('Visitors', 'Family, donors, meal sponsors, groups',
         Icons.how_to_reg_outlined, AppColors.sage, AppColors.primary),
     _Module('House overview', 'Numbers, trends, what needs attention',
@@ -572,6 +576,7 @@ class _ModuleRow extends StatelessWidget {
     return Pressable(
       key: ValueKey('module-${module.title}'),
       onTap: () => switch (module.title) {
+        'Events' => EventsScreen.open(context),
         'Visitors' => VisitorsScreen.open(context),
         'Visitor records' => VisitorRecordsScreen.open(context),
         'House overview' => OverviewScreen.open(context),

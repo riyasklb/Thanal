@@ -16,6 +16,8 @@ import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
 import '../shift_notices.dart';
 import '../../donors/donors_screen.dart';
+import '../../events/event_detail.dart';
+import '../../events/events_screen.dart';
 import '../../gallery/gallery_screen.dart';
 import '../../medication/medication_round_screen.dart';
 import '../../video/video_screen.dart';
@@ -234,8 +236,9 @@ class _HomeContent extends StatelessWidget {
           ),
           if (role.seesDonations)
             TabletStat(
-              value: Formatters.inr(app.guests.receivedThisMonth(now)),
-              label: 'Donations',
+              // ₹1.02 Cr, not ₹1,01,50,000 — this month only.
+              value: Formatters.inrShort(app.guests.receivedThisMonth(now)),
+              label: 'Donations · ${Formatters.month(now)}',
               icon: Icons.favorite_rounded,
               onTap: () => DonorsScreen.open(context),
             ),
@@ -248,7 +251,7 @@ class _HomeContent extends StatelessWidget {
             ),
         ],
         moments: CareRepository.moments,
-        event: repo.nextEvent(),
+        event: app.events.next(),
         update: repo.updates().firstOrNull,
         onRefresh: onRefresh,
         onNotifications: () => _openAttention(context, attention),
@@ -264,8 +267,8 @@ class _HomeContent extends StatelessWidget {
             GalleryScreen.open(context, category: GalleryCategory.team),
           _ => GalleryScreen.open(context),
         },
-        onEvent: () => showSoon(context, 'Event details'),
-        onAllEvents: () => showSoon(context, 'All events'),
+        onEvent: () => EventsScreen.open(context, eventId: app.events.next()?.id),
+        onAllEvents: () => EventsScreen.open(context),
         onUpdate: (u) => showSoon(context, u.title),
       );
     }
@@ -300,9 +303,9 @@ class _HomeContent extends StatelessWidget {
         staffCount: app.staff.loaded ? app.staff.total : null,
         middle: app.auth.role.seesDonations
             ? HouseFigure(
-                value: Formatters.inr(
+                value: Formatters.inrShort(
                     app.guests.receivedThisMonth(DateTime.now())),
-                label: 'Donations',
+                label: 'Donations · ${Formatters.month(DateTime.now())}',
                 icon: Icons.volunteer_activism_outlined,
                 onTap: () => DonorsScreen.open(context),
               )
@@ -337,8 +340,13 @@ class _HomeContent extends StatelessWidget {
       )),
       const SizedBox(height: 16),
       reveal(EventCard(
-        event: repo.nextEvent(),
-        onTap: () => showSoon(context, 'Event details'),
+        event: app.events.next(),
+        onTap: () {
+          final next = app.events.next();
+          next == null
+              ? EventsScreen.open(context)
+              : EventDetail.open(context, next.id);
+        },
       )),
       const SizedBox(height: 32),
       reveal(SerifSectionHeader(

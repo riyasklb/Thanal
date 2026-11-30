@@ -149,21 +149,6 @@ class CareRepository {
     Moment(kind: MomentKind.homes, label: 'Our team', imageUrl: _team),
   ];
 
-  /// Next house-wide celebration.
-  HouseEvent nextEvent() {
-    var date = DateTime(_now.year, 12, 24);
-    if (date.isBefore(DateTime(_now.year, _now.month, _now.day))) {
-      date = DateTime(_now.year + 1, 12, 24);
-    }
-    return HouseEvent(
-      date: date,
-      title: 'Christmas Celebration',
-      time: '6:00 PM – 8:00 PM',
-      place: 'Snehamandir Auditorium',
-      imageUrl: _gathering,
-    );
-  }
-
   List<HouseUpdate> updates() => [
         HouseUpdate(
           title: 'Health Camp Announcement',

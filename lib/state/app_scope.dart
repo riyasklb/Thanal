@@ -39,20 +39,20 @@ class AppState extends ChangeNotifier {
         quick = quick ?? QuickSignIn(),
         profile = profile ?? ProfileStore(),
         team = team ?? TeamStore() {
-    this.store.addListener(notifyListeners);
-    care.addListener(notifyListeners);
+    this.store.addListener(_dataChanged);
+    care.addListener(_dataChanged);
     care.audit = this.auth.log;
     care.whoAmI = () => this.auth.current?.name ?? '';
     care.onResidentsChanged = this.store.refresh;
-    rooms.addListener(notifyListeners);
+    rooms.addListener(_dataChanged);
     rooms.audit = this.auth.log;
     rooms.dbIdOf = this.store.api.dbId;
     rooms.onResidentsChanged = this.store.refresh;
-    events.addListener(notifyListeners);
+    events.addListener(_dataChanged);
     events.audit = this.auth.log;
-    updates.addListener(notifyListeners);
+    updates.addListener(_dataChanged);
     updates.audit = this.auth.log;
-    this.guests.addListener(notifyListeners);
+    this.guests.addListener(_dataChanged);
     this.staff.addListener(notifyListeners);
     this.auth.addListener(notifyListeners);
     this.quick.addListener(notifyListeners);
@@ -70,24 +70,40 @@ class AppState extends ChangeNotifier {
     this.auth.addListener(_onAuth);
     this.auth.start(this.staff);
     // Connection back: check the login and reload whatever was missed.
-    NetworkStatus.instance.onBackOnline(_refreshAll);
+    NetworkStatus.instance.onBackOnline(refreshAll);
+  }
+
+  /// When the house data last came in from the server (shown as
+  /// "Updated 2 min ago" on the Overview).
+  DateTime? dataAt;
+
+  void _dataChanged() {
+    if (NetworkStatus.instance.online) dataAt = DateTime.now();
+    notifyListeners();
   }
 
   /// Quietly reloads everything the signed-in person sees — after the
-  /// internet comes back, so nobody works from an old list.
-  void _refreshAll() {
-    auth.recheck();
+  /// internet comes back, on pull-to-refresh, or the "Updated" chip.
+  Future<void> refreshAll() async {
+    await auth.recheck();
     if (auth.current == null || _signedIn == null) return;
     final role = auth.role;
-    store.refresh();
-    guests.load(quiet: true).catchError((_) {});
-    if (role.seesResidents) rooms.load().catchError((_) {});
-    events.load().catchError((_) {});
-    updates.load().catchError((_) {});
-    if (role.seesHealth) care.load(quiet: true).catchError((_) {});
-    profile.load().catchError((_) {});
-    team.load().catchError((_) {});
-    staff.load().catchError((_) {});
+    Future<void> quiet(Future<void> f) => f.catchError((_) {});
+    await Future.wait([
+      quiet(store.refresh()),
+      quiet(guests.load(quiet: true)),
+      if (role.seesResidents) quiet(rooms.load()),
+      quiet(events.load()),
+      quiet(updates.load()),
+      if (role.seesHealth) quiet(care.load(quiet: true)),
+      quiet(profile.load()),
+      quiet(team.load()),
+      quiet(staff.load()),
+    ]);
+    if (NetworkStatus.instance.online) {
+      dataAt = DateTime.now();
+      notifyListeners();
+    }
   }
 
   String? _signedIn;
@@ -201,17 +217,17 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
-    NetworkStatus.instance.removeBackOnline(_refreshAll);
-    store.removeListener(notifyListeners);
-    care.removeListener(notifyListeners);
+    NetworkStatus.instance.removeBackOnline(refreshAll);
+    store.removeListener(_dataChanged);
+    care.removeListener(_dataChanged);
     care.dispose();
-    rooms.removeListener(notifyListeners);
+    rooms.removeListener(_dataChanged);
     rooms.dispose();
-    events.removeListener(notifyListeners);
+    events.removeListener(_dataChanged);
     events.dispose();
-    updates.removeListener(notifyListeners);
+    updates.removeListener(_dataChanged);
     updates.dispose();
-    guests.removeListener(notifyListeners);
+    guests.removeListener(_dataChanged);
     staff.removeListener(notifyListeners);
     auth.removeListener(notifyListeners);
     auth.removeListener(_onAuth);

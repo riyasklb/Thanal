@@ -16,16 +16,24 @@ import '../admin/activity_screen.dart';
 import '../donors/donor_profile_screen.dart';
 import '../donors/donors_screen.dart';
 import '../residents/resident_profile_screen.dart';
+import '../rooms/rooms_screen.dart';
 import '../shared/by_line.dart';
 import '../search/global_search_screen.dart';
 import '../shared/page_header.dart';
+import '../staff/staff_screen.dart';
 import '../visitors/visitor_records_screen.dart';
 import '../visitors/visitors_screen.dart';
 import 'mini_charts.dart';
+import 'overview_parts.dart';
+import 'overview_period.dart';
+import 'overview_share.dart';
 
 /// The whole house on one screen, for the super admin and managers:
-/// key numbers, trends, what needs attention and what is happening now.
-class OverviewScreen extends StatelessWidget {
+/// key numbers (for today, this week or this month — always compared like
+/// for like), beds, who is away, what needs attention, what is happening
+/// now and the trends. Pull down or tap "Updated…" to refresh; "Share"
+/// sends the trustees a counts-only summary.
+class OverviewScreen extends StatefulWidget {
   const OverviewScreen({super.key});
 
   static Future<void> open(BuildContext context, {bool fromMenu = false}) =>
@@ -34,10 +42,27 @@ class OverviewScreen extends StatelessWidget {
           builder: (_) => const OverviewScreen()));
 
   @override
+  State<OverviewScreen> createState() => _OverviewScreenState();
+}
+
+class _OverviewScreenState extends State<OverviewScreen> {
+  OverviewPeriod _period = OverviewPeriod.today;
+  final _attentionKey = GlobalKey();
+
+  void _toAttention() {
+    final c = _attentionKey.currentContext;
+    if (c == null) return;
+    Scrollable.ensureVisible(c,
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeOutCubic,
+        alignment: 0.04);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final now = DateTime.now();
-    final d = _Data.collect(app, now);
+    final d = _Data.collect(app, now, _period);
     final bottom = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
@@ -83,197 +108,297 @@ class OverviewScreen extends StatelessWidget {
             ]);
           }
 
-          return ListView(
-            physics: const BouncingScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(20, 12, 20, bottom + 40),
-            children: [
-              _Hero(data: d, now: now),
-              const SizedBox(height: 18),
-              grid(_tiles(context, d), tileCols, gap: 12),
-              const SizedBox(height: 26),
-              grid([
-                _Panel(
-                  title: 'Needs your attention',
-                  subtitle: d.attention.isEmpty
-                      ? 'Nothing waiting'
-                      : '${d.attention.length} thing${d.attention.length == 1 ? '' : 's'} to look at',
-                  icon: Icons.priority_high_rounded,
-                  child: _AttentionList(items: d.attention),
+          final role = app.auth.role;
+          final housePanels = <Widget>[
+            if (role.seesResidents && app.rooms.loaded)
+              _Panel(
+                title: 'Beds',
+                subtitle: d.bedsTotal == null
+                    ? 'Rooms & beds'
+                    : '${d.bedsFree} free of ${d.bedsTotal} · by building',
+                icon: Icons.bed_outlined,
+                action: ('Rooms', () => RoomsScreen.open(context)),
+                child: BedsSummary(board: app.beds),
+              ),
+            _Panel(
+              title: 'Out of the house',
+              subtitle: d.away.isEmpty
+                  ? 'Everyone is home'
+                  : [
+                      if (d.inHospital > 0) '${d.inHospital} in hospital',
+                      if (d.onLeave > 0) '${d.onLeave} on leave',
+                    ].join(' · '),
+              icon: Icons.directions_walk_rounded,
+              child: AwayList(
+                items: d.away,
+                onOpen: (r) => ResidentProfileScreen.open(context, r.id),
+              ),
+            ),
+          ];
+
+          return RefreshIndicator(
+            color: AppColors.forest,
+            onRefresh: app.refreshAll,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics()),
+              padding: EdgeInsets.fromLTRB(20, 12, 20, bottom + 40),
+              children: [
+                _Hero(
+                  data: d,
+                  now: now,
+                  updatedAt: app.dataAt,
+                  onRefresh: app.refreshAll,
+                  onShare: () => showShareSummary(
+                      context, d.summary(app, now, _period)),
                 ),
-                _Panel(
-                  title: 'Happening now',
-                  subtitle: 'Today and the last few days',
-                  icon: Icons.bolt_rounded,
-                  action: app.auth.role.seesActivity
-                      ? ('Full log', () => ActivityScreen.open(context))
-                      : null,
-                  child: _Feed(items: d.feed, now: now),
+                const SizedBox(height: 22),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 10,
+                  spacing: 12,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('At a glance', style: AppTypography.serif(24)),
+                          Text(
+                              'Compared with ${_period.comparedTo} · trends: ${_period.trendSpan}',
+                              style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                      ),
+                    ),
+                    PeriodSwitch(
+                      value: _period,
+                      onChanged: (p) => setState(() => _period = p),
+                    ),
+                  ],
                 ),
-              ], cols),
-              const SizedBox(height: 26),
-              _SectionTitle('Trends'),
-              const SizedBox(height: 12),
-              grid([
-                _Panel(
-                  title: 'Donations',
-                  subtitle:
-                      '${Formatters.inr(d.yearMoney)} in the last 12 months',
-                  icon: Icons.volunteer_activism_outlined,
-                  action: ('Open', () => DonorsScreen.open(context)),
-                  child: MiniBarChart(
-                    data: d.moneyByMonth,
-                    color: AppColors.gold,
+                const SizedBox(height: 14),
+                grid(_tiles(context, d), tileCols, gap: 12),
+                const SizedBox(height: 26),
+                grid([
+                  KeyedSubtree(
+                    key: _attentionKey,
+                    child: _Panel(
+                      title: 'Needs your attention',
+                      subtitle: d.attention.isEmpty
+                          ? 'Nothing waiting'
+                          : '${d.attention.length} thing${d.attention.length == 1 ? '' : 's'} to look at',
+                      icon: Icons.priority_high_rounded,
+                      child: _AttentionList(items: d.attention),
+                    ),
                   ),
-                ),
-                _Panel(
-                  title: 'Visits',
-                  subtitle: 'Last 8 weeks · family and guests',
-                  icon: Icons.how_to_reg_outlined,
-                  action: ('Records', () => VisitorRecordsScreen.open(context)),
-                  footer: const _Legend([
-                    ('Family', AppColors.primary),
-                    ('Guests & groups', AppColors.gold),
-                  ]),
-                  child: MiniBarChart(data: d.visitsByWeek),
-                ),
-                _Panel(
-                  title: 'Who we care for',
-                  subtitle:
-                      '${Formatters.number(d.residents)} residents by type of care',
-                  icon: Icons.diversity_1_outlined,
-                  child: d.byCare.isEmpty
-                      ? const _Empty('No residents yet.')
-                      : ShareBars(rows: d.byCare),
-                ),
-                _Panel(
-                  title: 'Admissions',
-                  subtitle: '${d.yearAdmissions} in the last 12 months',
-                  icon: Icons.person_add_alt_outlined,
-                  child: MiniBarChart(
-                    data: d.admissionsByMonth,
-                    color: AppColors.forest,
+                  _Panel(
+                    title: 'Happening now',
+                    subtitle: 'Today and the last few days',
+                    icon: Icons.bolt_rounded,
+                    action: role.seesActivity
+                        ? ('Full log', () => ActivityScreen.open(context))
+                        : null,
+                    child: _Feed(items: d.feed, now: now),
                   ),
-                ),
-              ], cols),
-              const SizedBox(height: 26),
-              _SectionTitle('People'),
-              const SizedBox(height: 12),
-              grid([
-                _Panel(
-                  title: 'New residents',
-                  subtitle: 'Last 30 days',
-                  icon: Icons.waving_hand_outlined,
-                  child: _PeopleList(
-                    empty: 'No admissions in the last 30 days.',
-                    rows: [
-                      for (final r in d.newResidents)
-                        _PersonRow.resident(context, r,
-                            '${r.careType.singular} · ${Formatters.relativeDay(r.admittedOn, now: now)}'),
-                    ],
+                ], cols),
+                const SizedBox(height: 26),
+                const _SectionTitle('The house'),
+                const SizedBox(height: 12),
+                grid(housePanels, housePanels.length == 1 ? 1 : cols),
+                const SizedBox(height: 26),
+                const _SectionTitle('Trends'),
+                const SizedBox(height: 12),
+                grid([
+                  _Panel(
+                    title: 'Donations',
+                    subtitle:
+                        '${Formatters.inr(d.yearMoney)} in the last 12 months',
+                    icon: Icons.volunteer_activism_outlined,
+                    action: ('Open', () => DonorsScreen.open(context)),
+                    child: MiniBarChart(
+                      data: d.moneyByMonth,
+                      color: AppColors.gold,
+                    ),
                   ),
-                ),
-                _Panel(
-                  title: 'Top donors this year',
-                  subtitle: 'By money given',
-                  icon: Icons.emoji_events_outlined,
-                  child: _PeopleList(
-                    empty: 'No money recorded this year yet.',
-                    rows: [
-                      for (final (dn, amount) in d.topDonors)
-                        _PersonRow.donor(context, dn, Formatters.inr(amount)),
-                    ],
+                  _Panel(
+                    title: 'Visits',
+                    subtitle: 'Last 8 weeks · family and guests',
+                    icon: Icons.how_to_reg_outlined,
+                    action: ('Records', () => VisitorRecordsScreen.open(context)),
+                    footer: const _Legend([
+                      ('Family', AppColors.primary),
+                      ('Guests & groups', AppColors.gold),
+                    ]),
+                    child: MiniBarChart(data: d.visitsByWeek),
                   ),
-                ),
-                _Panel(
-                  title: 'With us longest',
-                  subtitle: 'Years at Gandhibhavan',
-                  icon: Icons.favorite_border_rounded,
-                  child: _PeopleList(
-                    empty: 'No residents yet.',
-                    rows: [
-                      for (final r in d.longest)
-                        _PersonRow.resident(context, r,
-                            'Since ${Formatters.fullDate(r.admittedOn)}'),
-                    ],
+                  _Panel(
+                    title: 'Who we care for',
+                    subtitle:
+                        '${Formatters.number(d.residents)} residents by type of care',
+                    icon: Icons.diversity_1_outlined,
+                    child: d.byCare.isEmpty
+                        ? const _Empty('No residents yet.')
+                        : ShareBars(rows: d.byCare),
                   ),
-                ),
-              ], w >= 1000 ? 3 : 1),
-            ],
+                  _Panel(
+                    title: 'Admissions',
+                    subtitle: '${d.yearAdmissions} in the last 12 months',
+                    icon: Icons.person_add_alt_outlined,
+                    child: MiniBarChart(
+                      data: d.admissionsByMonth,
+                      color: AppColors.forest,
+                    ),
+                  ),
+                ], cols),
+                const SizedBox(height: 26),
+                const _SectionTitle('People'),
+                const SizedBox(height: 12),
+                grid([
+                  _Panel(
+                    title: 'New residents',
+                    subtitle: 'Last 30 days',
+                    icon: Icons.waving_hand_outlined,
+                    child: _PeopleList(
+                      empty: 'No admissions in the last 30 days.',
+                      rows: [
+                        for (final r in d.newResidents)
+                          _PersonRow.resident(context, r,
+                              '${r.careType.singular} · ${Formatters.relativeDay(r.admittedOn, now: now)}'),
+                      ],
+                    ),
+                  ),
+                  _Panel(
+                    title: 'Top donors this year',
+                    subtitle: 'By money given',
+                    icon: Icons.emoji_events_outlined,
+                    child: _PeopleList(
+                      empty: 'No money recorded this year yet.',
+                      rows: [
+                        for (final (dn, amount) in d.topDonors)
+                          _PersonRow.donor(context, dn, Formatters.inr(amount)),
+                      ],
+                    ),
+                  ),
+                  _Panel(
+                    title: 'With us longest',
+                    subtitle: 'Years at Gandhibhavan',
+                    icon: Icons.favorite_border_rounded,
+                    child: _PeopleList(
+                      empty: 'No residents yet.',
+                      rows: [
+                        for (final r in d.longest)
+                          _PersonRow.resident(context, r,
+                              'Since ${Formatters.fullDate(r.admittedOn)}'),
+                      ],
+                    ),
+                  ),
+                ], w >= 1000 ? 3 : 1),
+              ],
+            ),
           );
         }),
       ),
     );
   }
 
-  List<Widget> _tiles(BuildContext context, _Data d) => [
-        _Tile(
-          label: 'Residents in care',
-          value: Formatters.number(d.residents),
-          detail: [
-            if (d.admittedThisMonth > 0) '+${d.admittedThisMonth} this month',
-            '${d.inHospital} in hospital',
-            '${d.onLeave} on leave',
-          ].join(' · '),
-          icon: Icons.people_alt_outlined,
-          tint: AppColors.sage,
-          fg: AppColors.forest,
-          onTap: () => GlobalSearchScreen.open(context),
-        ),
-        _Tile(
-          label: 'Need attention',
-          value: '${d.residentsFlagged}',
-          detail: d.alerts == 0
-              ? 'All health checks look normal'
-              : '${d.alerts} alert${d.alerts == 1 ? '' : 's'} across the home',
-          icon: Icons.monitor_heart_outlined,
-          tint: d.residentsFlagged > 0 ? AppColors.attentionSoft : AppColors.successSoft,
-          fg: d.residentsFlagged > 0 ? AppColors.attention : AppColors.success,
-        ),
+  List<Widget> _tiles(BuildContext context, _Data d) {
+    final p = _period;
+    final role = AppScope.read(context).auth.role;
+    return [
+      _Tile(
+        label: 'Residents in care',
+        value: Formatters.number(d.residents),
+        detail: [
+          if (d.admitted > 0) '+${d.admitted} ${p.phrase}',
+          '${d.inHospital} in hospital',
+          '${d.onLeave} on leave',
+        ].join(' · '),
+        icon: Icons.people_alt_outlined,
+        tint: AppColors.sage,
+        fg: AppColors.forest,
+        trend: d.residentsTrend,
+        onTap: () => GlobalSearchScreen.open(context),
+      ),
+      _Tile(
+        label: d.urgent > 0 ? 'Need you now' : 'Things to look at',
+        value: '${d.attention.length}',
+        detail: d.attention.isEmpty
+            ? 'All clear — nothing waiting'
+            : [
+                if (d.urgent > 0) '${d.urgent} health alert${d.urgent == 1 ? '' : 's'}',
+                if (d.celebrations > 0) '${d.celebrations} birthday${d.celebrations == 1 ? '' : 's'}',
+                if (d.followUps > 0) '${d.followUps} to follow up',
+              ].join(' · '),
+        icon: Icons.notifications_active_outlined,
+        tint: d.urgent > 0 ? AppColors.attentionSoft : AppColors.successSoft,
+        fg: d.urgent > 0 ? AppColors.attention : AppColors.success,
+        emphasis: d.urgent > 0,
+        onTap: _toAttention,
+      ),
+      if (p == OverviewPeriod.today)
         _Tile(
           label: 'In the house now',
           value: '${d.hereNow}',
           detail:
-              '${d.visitsWeek} visits this week${_delta(d.visitsWeek, d.visitsLastWeek, 'last week')}',
+              '${d.visits} visit${d.visits == 1 ? '' : 's'} today${compareText(d.visits, d.visitsBefore, p)}',
           icon: Icons.door_front_door_outlined,
           tint: AppColors.mist,
           fg: AppColors.info,
+          trend: d.visitsTrend,
           onTap: () => VisitorsScreen.open(context),
-        ),
+        )
+      else
         _Tile(
-          label: 'Received this month',
-          value: Formatters.inr(d.moneyMonth),
+          label: 'Visits ${p.phrase}',
+          value: '${d.visits}',
           detail:
-              '${d.giftsMonth} gift${d.giftsMonth == 1 ? '' : 's'}${_delta(d.moneyMonth, d.moneyLastMonth, 'last month')}',
+              '${d.hereNow} in the house now${compareText(d.visits, d.visitsBefore, p)}',
+          icon: Icons.door_front_door_outlined,
+          tint: AppColors.mist,
+          fg: AppColors.info,
+          trend: d.visitsTrend,
+          onTap: () => VisitorRecordsScreen.open(context),
+        ),
+      if (role.seesDonations) ...[
+        _Tile(
+          label: 'Received ${p.phrase}',
+          value: Formatters.inrShort(d.money),
+          detail: d.money == 0 && d.moneyWholeBefore > 0
+              ? 'Nothing yet · ${Formatters.inrShort(d.moneyWholeBefore)} ${p.previousName}'
+              : '${d.gifts} gift${d.gifts == 1 ? '' : 's'}${compareText(d.money, d.moneyBefore, p)}',
           icon: Icons.currency_rupee_rounded,
           tint: AppColors.sand,
           fg: AppColors.goldDeep,
+          trend: d.moneyTrend,
+          trendColor: AppColors.gold,
           onTap: () => DonorsScreen.open(context),
         ),
         _Tile(
           label: 'Donors',
           value: Formatters.number(d.donors),
-          detail: '${d.donorsThisYear} gave in the last 12 months',
+          detail: [
+            if (d.newDonors > 0) '+${d.newDonors} new ${p.phrase}',
+            '${d.donorsGave} gave ${p.phrase}',
+          ].join(' · '),
           icon: Icons.volunteer_activism_outlined,
           tint: AppColors.blush,
           fg: AppColors.attention,
+          trend: d.donorsTrend,
+          trendColor: AppColors.attention,
           onTap: () => DonorsScreen.open(context),
         ),
-        _Tile(
-          label: 'Staff',
-          value: Formatters.number(d.staff),
-          detail: '${d.departments} department${d.departments == 1 ? '' : 's'}',
-          icon: Icons.badge_outlined,
-          tint: AppColors.cream,
-          fg: AppColors.charcoal,
-        ),
-      ];
-
-  /// " · up 20% on last month"
-  static String _delta(int now, int before, String what) {
-    if (before == 0) return '';
-    final p = ((now - before) * 100 / before).round();
-    if (p == 0) return ' · same as $what';
-    return ' · ${p > 0 ? 'up' : 'down'} ${p.abs()}% on $what';
+      ],
+      _Tile(
+        label: 'Staff',
+        value: Formatters.number(d.staff),
+        detail: '${d.departments} department${d.departments == 1 ? '' : 's'}',
+        icon: Icons.badge_outlined,
+        tint: AppColors.cream,
+        fg: AppColors.charcoal,
+        onTap: () => StaffScreen.open(context),
+      ),
+    ];
   }
 }
 
@@ -326,6 +451,26 @@ class _Data {
       departments = 0,
       yearAdmissions = 0;
 
+  // The chosen period, like for like.
+  int admitted = 0,
+      urgent = 0,
+      celebrations = 0,
+      followUps = 0,
+      visits = 0,
+      visitsBefore = 0,
+      money = 0,
+      moneyBefore = 0,
+      moneyWholeBefore = 0,
+      gifts = 0,
+      newDonors = 0,
+      donorsGave = 0;
+  int? bedsTotal, bedsFree;
+  List<double> residentsTrend = [],
+      visitsTrend = [],
+      moneyTrend = [],
+      donorsTrend = [];
+  List<AwayEntry> away = [];
+
   List<BarDatum> moneyByMonth = [];
   List<BarDatum> visitsByWeek = [];
   List<BarDatum> admissionsByMonth = [];
@@ -338,7 +483,7 @@ class _Data {
 
   static const _mon = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
-  static _Data collect(AppState app, DateTime now) {
+  static _Data collect(AppState app, DateTime now, OverviewPeriod period) {
     final d = _Data();
     final role = app.auth.role;
     final rs = app.store.items;
@@ -503,6 +648,7 @@ class _Data {
         (c) => ResidentProfileScreen.open(c, r.id),
       ));
     }
+    d.urgent = att.length;
     for (final r in app.store.upcomingBirthdays(7)) {
       final days = r.daysToBirthday(now);
       att.add(_AttentionItem(
@@ -513,6 +659,7 @@ class _Data {
         (c) => ResidentProfileScreen.open(c, r.id),
       ));
     }
+    d.celebrations = att.length - d.urgent;
     for (final r in rs) {
       final fam = r.visits.where((v) => v.purpose == VisitPurpose.family);
       if (fam.isEmpty) continue;
@@ -585,6 +732,7 @@ class _Data {
       }
     }
     d.attention = att;
+    d.followUps = att.length - d.urgent - d.celebrations;
 
     // ---- happening now / recently
     final feed = <_FeedItem>[];
@@ -644,7 +792,127 @@ class _Data {
       return b.at.compareTo(a.at);
     });
     d.feed = feed.take(14).toList();
+
+    // ---- the chosen period, always compared like for like
+    final pStart = period.start(now);
+    final (bStart, bEnd) = period.sameStretchBefore(now);
+    final (wStart, wEnd) = period.wholePrevious(now);
+    final buckets = period.buckets(now);
+    List<double> perBucket(Iterable<DateTime> times, [List<int>? weights]) {
+      final out = List<double>.filled(buckets.length, 0);
+      for (final (i, t) in times.indexed) {
+        for (final (j, (a, b)) in buckets.indexed) {
+          if (inRange(t, a, b)) {
+            out[j] += weights == null ? 1 : weights[i];
+            break;
+          }
+        }
+      }
+      return out;
+    }
+
+    d.admitted = rs.where((r) => !r.admittedOn.isBefore(pStart)).length;
+    final everyone = [...rs, ...app.store.former];
+    d.residentsTrend = [
+      for (final (_, e) in buckets)
+        everyone.where((r) {
+          final end = e.isAfter(now) ? now : e;
+          return r.admittedOn.isBefore(end) &&
+              (!r.hasLeft || (r.leftOn != null && r.leftOn!.isAfter(end)));
+        }).length.toDouble()
+    ];
+
+    final visitTimes = <DateTime>[
+      for (final r in rs)
+        for (final v in r.visits) v.checkIn,
+      for (final g in guestVisits) g.checkIn!,
+    ];
+    d.visits = visitTimes.where((t) => !t.isBefore(pStart)).length;
+    d.visitsBefore = visitTimes.where((t) => inRange(t, bStart, bEnd)).length;
+    d.visitsTrend = perBucket(visitTimes);
+
+    if (role.seesDonations) {
+      for (final g in gifts) {
+        final t = g.checkIn!;
+        if (!t.isBefore(pStart)) {
+          d.money += g.amount;
+          d.gifts++;
+        }
+        if (inRange(t, bStart, bEnd)) d.moneyBefore += g.amount;
+        if (inRange(t, wStart, wEnd)) d.moneyWholeBefore += g.amount;
+      }
+      d.moneyTrend = perBucket(
+          [for (final g in gifts) g.checkIn!], [for (final g in gifts) g.amount]);
+      d.newDonors =
+          app.guests.donors.where((x) => !x.since.isBefore(pStart)).length;
+      String giver(GuestVisit g) => g.donorId ?? 'visit-${g.id}';
+      d.donorsGave = {
+        for (final g in gifts)
+          if (!g.checkIn!.isBefore(pStart)) giver(g)
+      }.length;
+      d.donorsTrend = [
+        for (final (a, b) in buckets)
+          {
+            for (final g in gifts)
+              if (inRange(g.checkIn!, a, b)) giver(g)
+          }.length.toDouble()
+      ];
+    }
+
+    // ---- who is away, and beds
+    d.away = AwayEntry.collect(
+        rs, role.seesHealth && app.care.loaded ? app.care.openTripFor : null);
+    if (role.seesResidents && app.rooms.loaded) {
+      final board = app.beds;
+      if (board.sleeping.isNotEmpty) {
+        d.bedsTotal = board.beds;
+        d.bedsFree = board.free;
+      }
+    }
     return d;
+  }
+
+  /// Counts only, for the trustees.
+  DailySummary summary(AppState app, DateTime now, OverviewPeriod p) {
+    final buildings = <String, (int, int, int)>{};
+    if (bedsTotal != null) {
+      for (final u in app.beds.sleeping) {
+        final name = u.room.block.trim().isEmpty ? u.room.name : u.room.block.trim();
+        final (b, used, free) = buildings[name] ?? (0, 0, 0);
+        buildings[name] = (b + u.beds, used + u.inUse, free + u.free);
+      }
+    }
+    final soon = now.add(const Duration(days: 7));
+    return DailySummary(
+      at: now,
+      periodLabel: p.label,
+      periodPhrase: p.phrase,
+      residents: residents,
+      inHospital: inHospital,
+      onLeave: onLeave,
+      admitted: admitted,
+      bedsTotal: bedsTotal,
+      bedsFree: bedsFree,
+      buildings: [
+        for (final e in (buildings.entries.toList()
+          ..sort((a, b) => b.value.$1.compareTo(a.value.$1))))
+          (e.key, e.value.$1, e.value.$2, e.value.$3)
+      ],
+      hereNow: hereNow,
+      visits: visits,
+      money: money,
+      gifts: gifts,
+      donors: donors,
+      newDonors: newDonors,
+      staff: staff,
+      departments: departments,
+      comingUp: [
+        for (final e in app.events.upcoming(now))
+          if (e.startsAt.isBefore(soon)) (e.startsAt, e.title)
+      ],
+      preparedBy: app.auth.current?.name ?? 'Thanal',
+      showMoney: app.auth.role.seesDonations,
+    );
   }
 
   static String _short(int v) {
@@ -658,9 +926,18 @@ class _Data {
 // ================================================================ widgets
 
 class _Hero extends StatelessWidget {
-  const _Hero({required this.data, required this.now});
+  const _Hero({
+    required this.data,
+    required this.now,
+    required this.updatedAt,
+    required this.onRefresh,
+    required this.onShare,
+  });
   final _Data data;
   final DateTime now;
+  final DateTime? updatedAt;
+  final Future<void> Function() onRefresh;
+  final VoidCallback onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -674,6 +951,45 @@ class _Hero extends StatelessWidget {
       if (d.hereNow > 0) '${d.hereNow} visiting now',
       if (d.attention.isNotEmpty) '${d.attention.length} things need you',
     ].join(' · ');
+    final wide = MediaQuery.sizeOf(context).width >= 640;
+    final actions = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        UpdatedChip(at: updatedAt, onRefresh: onRefresh),
+        Semantics(
+          button: true,
+          label: 'Share today’s summary',
+          excludeSemantics: true,
+          child: Material(
+            color: AppColors.sun,
+            shape: const StadiumBorder(),
+            child: InkWell(
+              key: const ValueKey('overview-share'),
+              customBorder: const StadiumBorder(),
+              onTap: onShare,
+              child: const Padding(
+                padding: EdgeInsets.fromLTRB(12, 8, 14, 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.ios_share_rounded,
+                        size: 16, color: AppColors.forest),
+                    SizedBox(width: 6),
+                    Text('Share today',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.forest)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
     return Container(
       padding: const EdgeInsets.fromLTRB(22, 20, 20, 20),
       decoration: BoxDecoration(
@@ -710,12 +1026,14 @@ class _Hero extends StatelessWidget {
                   ],
                 ),
               ),
+              if (wide) actions,
             ],
           ),
           const SizedBox(height: 6),
           Text(line,
               style: text.bodyMedium?.copyWith(
                   color: AppColors.ivory.withValues(alpha: 0.85))),
+          if (!wide) ...[const SizedBox(height: 12), actions],
           const SizedBox(height: 16),
           Pressable(
             key: const ValueKey('overview-search'),
@@ -766,6 +1084,9 @@ class _Tile extends StatelessWidget {
     required this.tint,
     required this.fg,
     this.onTap,
+    this.trend,
+    this.trendColor,
+    this.emphasis = false,
   });
 
   final String label;
@@ -776,6 +1097,13 @@ class _Tile extends StatelessWidget {
   final Color fg;
   final VoidCallback? onTap;
 
+  /// Small trend line beside the number.
+  final List<double>? trend;
+  final Color? trendColor;
+
+  /// Something urgent: a coloured edge so it stands out.
+  final bool emphasis;
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -784,7 +1112,19 @@ class _Tile extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.hairline),
+        border: Border.all(
+            color: emphasis
+                ? AppColors.attention.withValues(alpha: 0.45)
+                : AppColors.hairline,
+            width: emphasis ? 1.4 : 1),
+        boxShadow: emphasis
+            ? [
+                BoxShadow(
+                    color: AppColors.attention.withValues(alpha: 0.10),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6)),
+              ]
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -805,11 +1145,30 @@ class _Tile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value,
-                style: AppTypography.stat(30).copyWith(color: AppColors.charcoal)),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: Text(value,
+                        key: ValueKey(value),
+                        style: AppTypography.stat(30)
+                            .copyWith(color: AppColors.charcoal)),
+                  ),
+                ),
+              ),
+              if (trend != null && trend!.length > 1) ...[
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 96,
+                  child: Sparkline(values: trend!, color: trendColor ?? fg),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 2),
           Text(label, style: text.titleSmall),

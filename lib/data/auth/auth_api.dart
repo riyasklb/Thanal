@@ -90,6 +90,9 @@ class AuthApi {
 
   bool get hasSession => _db.auth.currentSession != null;
 
+  /// The signed-in user's id (kept on the phone with the session).
+  String? get userId => _db.auth.currentUser?.id;
+
   /// Fires when the session ends elsewhere (expired, turned off).
   Stream<AuthState> get changes => _db.auth.onAuthStateChange;
 

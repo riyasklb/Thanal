@@ -3,6 +3,7 @@ import 'core/layout/keyboard.dart';
 import 'package:flutter/services.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/widgets/offline_banner.dart';
 import 'core/widgets/toast.dart';
 import 'features/auth/auth_gate.dart';
 import 'state/app_scope.dart';
@@ -36,8 +37,10 @@ class _ThanalAppState extends State<ThanalApp> {
           state: _state,
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
-            // Toasts float above every page, sheet and dialog.
-            child: KeyboardInset.watch(context, ToastLayer(child: child!)),
+            // Toasts float above every page, sheet and dialog; the offline
+            // banner above those.
+            child: KeyboardInset.watch(
+                context, OfflineBanner(child: ToastLayer(child: child!))),
           ),
         ),
         home: const AuthGate(),

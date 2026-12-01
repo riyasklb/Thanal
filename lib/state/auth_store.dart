@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent;
 
 import '../core/push/push_service.dart';
@@ -36,17 +38,23 @@ class AuthStore extends ChangeNotifier {
   Future<void> start(StaffStore staff) async {
     api.photoFor = (phone) =>
         staff.all.where((s) => s.phone == phone).firstOrNull?.photoUrl;
-    try {
-      if (api.hasSession) {
-        final a = await api.me();
+    if (api.hasSession) {
+      try {
+        // Don't keep the splash up for ever on a bad connection.
+        final a = await api.me().timeout(const Duration(seconds: 8));
         if (a == null || !a.active) {
           await api.signOut();
         } else {
           current = a;
+          unawaited(_remember(a));
         }
+      } catch (_) {
+        // Offline or too slow. Their session is still on this phone, so
+        // keep them signed in as they were last time — not thrown back to
+        // the sign-in page. [recheck] asks the server once it's back.
+        final last = await _remembered();
+        if (last != null && !last.mustSetPin) current = last;
       }
-    } catch (_) {
-      // Offline or the server said no: show the sign-in page.
     }
     // Session ended somewhere else (expired, or the login was turned off).
     _sub = api.changes.listen((s) {
@@ -66,12 +74,14 @@ class AuthStore extends ChangeNotifier {
   /// [secret] is the PIN, or the one-time code the first time.
   Future<void> signIn(String phone, String secret) async {
     current = await api.signIn(phone, secret);
+    unawaited(_remember(current!));
     notifyListeners();
     _afterSignIn();
   }
 
   Future<void> setPin(String pin) async {
     current = await api.setPin(pin, current!.phone);
+    unawaited(_remember(current!));
     notifyListeners();
     _afterSignIn();
   }
@@ -89,7 +99,89 @@ class AuthStore extends ChangeNotifier {
     current = null;
     accounts = const [];
     notifyListeners();
+    unawaited(_forget());
     await api.signOut();
+  }
+
+  /// Back online: make sure the login is still allowed (it may have been
+  /// turned off while this phone was offline) and pick up any role change.
+  ///
+  /// Also signs them back in if the app opened offline before this phone
+  /// had remembered them (the session itself was still here).
+  Future<void> recheck() async {
+    if (needsPin || !api.hasSession) return;
+    final wasOut = current == null;
+    try {
+      final a = await api.me();
+      if (a == null || !a.active) {
+        if (wasOut) {
+          await api.signOut();
+        } else {
+          await signOut();
+        }
+        return;
+      }
+      current = a;
+      unawaited(_remember(a));
+      notifyListeners();
+      if (wasOut) _afterSignIn();
+    } catch (_) {
+      // Still can't reach the server: try again next time.
+    }
+  }
+
+  // --------------------------------------------- Last sign-in on this phone
+
+  static const _meKey = 'thanal.me';
+
+  /// Who is signed in, kept on the phone so an offline start can open the
+  /// app for them. Only the name, number and role — no records.
+  Future<void> _remember(Account a) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(
+          _meKey,
+          jsonEncode({
+            'id': a.id,
+            'name': a.name,
+            'phone': a.phone,
+            'role': a.role.key,
+            'mustSetPin': a.mustSetPin,
+            'createdAt': a.createdAt.toIso8601String(),
+          }));
+    } catch (_) {}
+  }
+
+  /// The person last signed in here — only if it's the same login whose
+  /// session is on the phone.
+  Future<Account?> _remembered() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString(_meKey);
+      if (raw == null) return null;
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      if (m['id'] != api.userId) return null;
+      final phone = m['phone'] as String;
+      return Account(
+        id: m['id'] as String,
+        name: m['name'] as String,
+        phone: phone,
+        role: AuthApi.roleFrom(m['role']),
+        mustSetPin: m['mustSetPin'] as bool? ?? false,
+        createdAt: DateTime.tryParse(m['createdAt'] as String? ?? '') ??
+            DateTime.now(),
+        photoUrl: api.photoFor?.call(phone),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _forget() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.remove(_meKey);
+    } catch (_) {}
   }
 
   /// Admins see login status on staff profiles, so keep the list handy.

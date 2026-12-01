@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../core/network/network_status.dart';
+
 import '../data/admission_draft.dart';
 import '../data/care_repository.dart';
 import '../data/models.dart';
@@ -67,6 +69,25 @@ class AppState extends ChangeNotifier {
     // The staff list lives in Supabase: load it once someone is signed in.
     this.auth.addListener(_onAuth);
     this.auth.start(this.staff);
+    // Connection back: check the login and reload whatever was missed.
+    NetworkStatus.instance.onBackOnline(_refreshAll);
+  }
+
+  /// Quietly reloads everything the signed-in person sees — after the
+  /// internet comes back, so nobody works from an old list.
+  void _refreshAll() {
+    auth.recheck();
+    if (auth.current == null || _signedIn == null) return;
+    final role = auth.role;
+    store.refresh();
+    guests.load(quiet: true).catchError((_) {});
+    if (role.seesResidents) rooms.load().catchError((_) {});
+    events.load().catchError((_) {});
+    updates.load().catchError((_) {});
+    if (role.seesHealth) care.load(quiet: true).catchError((_) {});
+    profile.load().catchError((_) {});
+    team.load().catchError((_) {});
+    staff.load().catchError((_) {});
   }
 
   String? _signedIn;
@@ -180,6 +201,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    NetworkStatus.instance.removeBackOnline(_refreshAll);
     store.removeListener(notifyListeners);
     care.removeListener(notifyListeners);
     care.dispose();

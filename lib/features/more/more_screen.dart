@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/app_info.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
@@ -257,6 +258,14 @@ class MoreScreen extends StatelessWidget {
             child: Text('Thanal · Gandhibhavan International Trust',
                 textAlign: TextAlign.center, style: text.bodySmall),
           ),
+          if (AppInfo.label.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(AppInfo.label,
+                  key: const ValueKey('app-version'),
+                  textAlign: TextAlign.center,
+                  style: text.bodySmall?.copyWith(color: AppColors.muted)),
+            ),
     ];
 
     final bottomPad = standalone

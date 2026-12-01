@@ -1,22 +1,23 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../state/app_scope.dart';
-import '../home/presentation/widgets/brand_mark.dart';
 import '../onboarding/welcome_tour.dart';
 import '../shell/app_shell.dart';
+import '../splash/splash_screen.dart';
 import 'sign_in_screen.dart';
 
 /// Sign-in page until someone is signed in (and has their own PIN), then
-/// the app for their role.
-class AuthGate extends StatelessWidget {
+/// the app for their role. The splash plays first, and stays until both its
+/// short intro has finished and the sign-in check is done.
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
-  static const _splash = ColoredBox(
-    key: ValueKey('splash'),
-    color: AppColors.ivory,
-    child: Center(child: BrandMark(size: 76)),
-  );
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  bool _introDone = false;
 
   @override
   Widget build(BuildContext context) {
@@ -24,8 +25,11 @@ class AuthGate extends StatelessWidget {
     final me = auth.current;
 
     final Widget child;
-    if (!auth.ready) {
-      child = _splash;
+    if (!auth.ready || !_introDone) {
+      child = SplashScreen(
+        key: const ValueKey('splash'),
+        onIntroDone: () => setState(() => _introDone = true),
+      );
     } else if (me == null) {
       child = const SignInScreen(key: ValueKey('sign-in'));
     } else if (me.mustSetPin) {
@@ -40,7 +44,9 @@ class AuthGate extends StatelessWidget {
       );
     }
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 450),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
       child: child,
     );
   }

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
+import 'core/app_info.dart';
 import 'core/config/supabase_config.dart';
 import 'core/layout/breakpoints.dart';
 import 'core/network/logging_client.dart';
@@ -20,6 +21,9 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(AppTheme.overlayStyle);
   // Phones upright; tablets in landscape.
   await Breakpoints.applyOrientation();
+
+  // The installed version, shown on the splash, sign-in and More.
+  await AppInfo.load();
 
   // Logins, roles and the activity log live in Supabase (Mumbai).
   await Supabase.initialize(

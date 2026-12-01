@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/layout/keyboard.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/app_info.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
@@ -398,6 +399,13 @@ class _SignInScreenState extends State<SignInScreen> {
         ),
         const SizedBox(height: 8),
         Center(child: _helpButton()),
+        if (AppInfo.label.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(AppInfo.label,
+              key: const ValueKey('app-version'),
+              textAlign: TextAlign.center,
+              style: text.bodySmall?.copyWith(color: AppColors.muted)),
+        ],
       ];
 
   List<Widget> _pinStep(TextTheme text) {

@@ -26,9 +26,15 @@ abstract final class Breakpoints {
     return size.shortestSide >= 600;
   }
 
-  /// Phones stay upright; tablets turn freely (desks use them sideways).
+  /// Tablets are held sideways (landscape) — for now the layout is made for
+  /// that. Phones stay upright. To let tablets turn again, return
+  /// `const <DeviceOrientation>[]` for tablets (and add portrait back in
+  /// ios/Runner/Info.plist under UISupportedInterfaceOrientations~ipad).
   static Future<void> applyOrientation() =>
       SystemChrome.setPreferredOrientations(isTabletDevice
-          ? const <DeviceOrientation>[]
+          ? const [
+              DeviceOrientation.landscapeLeft,
+              DeviceOrientation.landscapeRight,
+            ]
           : const [DeviceOrientation.portraitUp]);
 }

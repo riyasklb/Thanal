@@ -63,7 +63,7 @@ class NavBadge extends StatelessWidget {
 /// Tablet menu: a narrow forest bar down the whole left side — emblem on
 /// top, icon-over-label sections, the last item (Profile) pinned at the
 /// bottom. The open section is a gold pill.
-class SideNav extends StatelessWidget {
+class SideNav extends StatefulWidget {
   const SideNav({
     super.key,
     required this.items,
@@ -104,10 +104,103 @@ class SideNav extends StatelessWidget {
   static int _lastMain = 0;
 
   @override
+  State<SideNav> createState() => _SideNavState();
+}
+
+class _SideNavState extends State<SideNav> {
+  final _scroll = ScrollController();
+
+  /// More items hidden above / below the visible part of the menu.
+  bool _up = false;
+  bool _down = false;
+
+  /// A hidden item below has a red count (so the "More" hint gets a dot).
+  bool _badgeBelow = false;
+
+  List<SideNavItem> get items => widget.items;
+  int get selectedIndex => widget.selectedIndex;
+  ValueChanged<int> get onSelected => widget.onSelected;
+  int get _mainSelected => widget._mainSelected;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _measure(_scroll.position);
+      _reveal(animate: false);
+    });
+  }
+
+  @override
+  void didUpdateWidget(SideNav old) {
+    super.didUpdateWidget(old);
+    if (old.selectedIndex != widget.selectedIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _measure(ScrollMetrics m) {
+    final up = m.pixels > 4;
+    final down = m.pixels < m.maxScrollExtent - 4;
+    // Items whose middle is below the visible part.
+    final bottomEdge = m.pixels + m.viewportDimension;
+    var badge = false;
+    for (var i = 0; i < items.length - 1; i++) {
+      final mid = i * SideNav._step + SideNav._itemHeight / 2;
+      if (mid > bottomEdge && items[i].badge > 0) badge = true;
+    }
+    if (up != _up || down != _down || badge != _badgeBelow) {
+      setState(() {
+        _up = up;
+        _down = down;
+        _badgeBelow = badge;
+      });
+    }
+  }
+
+  /// Keeps the open section in view (e.g. Team opened from Home).
+  void _reveal({bool animate = true}) {
+    final i = selectedIndex;
+    if (!mounted || !_scroll.hasClients || i < 0 || i >= items.length - 1) return;
+    final p = _scroll.position;
+    final top = i * SideNav._step;
+    final bottom = top + SideNav._itemHeight;
+    double? to;
+    if (top < p.pixels) {
+      to = top - 8;
+    } else if (bottom > p.pixels + p.viewportDimension) {
+      to = bottom - p.viewportDimension + 16;
+    }
+    if (to == null) return;
+    to = to.clamp(0.0, p.maxScrollExtent);
+    animate
+        ? _scroll.animateTo(to,
+            duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic)
+        : _scroll.jumpTo(to);
+  }
+
+  /// "More" / "back up": most of a screenful at a time.
+  void _page(bool down) {
+    if (!_scroll.hasClients) return;
+    HapticFeedback.selectionClick();
+    final p = _scroll.position;
+    final by = p.viewportDimension * 0.75;
+    _scroll.animateTo((p.pixels + (down ? by : -by)).clamp(0.0, p.maxScrollExtent),
+        duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
     if (selectedIndex >= 0 && selectedIndex < items.length - 1) {
-      _lastMain = selectedIndex;
+      SideNav._lastMain = selectedIndex;
     }
 
     Widget item(int i) => _Item(
@@ -120,7 +213,7 @@ class SideNav extends StatelessWidget {
         );
 
     return Container(
-      width: width + pad.left,
+      width: SideNav.width + pad.left,
       padding: EdgeInsets.only(left: pad.left),
       child: Stack(
         fit: StackFit.expand,
@@ -149,7 +242,41 @@ class SideNav extends StatelessWidget {
           ),
           const SizedBox(height: 28),
           Expanded(
-            child: SingleChildScrollView(
+            child: NotificationListener<ScrollMetricsNotification>(
+              onNotification: (n) {
+                _measure(n.metrics);
+                return false;
+              },
+              child: NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                _measure(n.metrics);
+                return false;
+              },
+              child: Stack(
+              children: [
+              // Items fade out at an edge only where more are hidden.
+              ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (r) => LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    _up ? Colors.transparent : Colors.white,
+                    Colors.white,
+                    Colors.white,
+                    _down ? Colors.transparent : Colors.white,
+                  ],
+                  stops: const [0, 0.09, 0.82, 1],
+                ).createShader(r),
+                child: RawScrollbar(
+                  controller: _scroll,
+                  thumbVisibility: _up || _down,
+                  thickness: 3,
+                  radius: const Radius.circular(3),
+                  thumbColor: AppColors.gold.withValues(alpha: 0.6),
+                  padding: const EdgeInsets.fromLTRB(0, 6, 2, 6),
+                  child: SingleChildScrollView(
+              controller: _scroll,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Stack(
                 children: [
@@ -157,10 +284,10 @@ class SideNav extends StatelessWidget {
                   AnimatedPositioned(
                     duration: const Duration(milliseconds: 420),
                     curve: Curves.easeOutCubic,
-                    top: _mainSelected * _step,
+                    top: _mainSelected * SideNav._step,
                     left: 0,
                     right: 0,
-                    height: _itemHeight,
+                    height: SideNav._itemHeight,
                     child: AnimatedOpacity(
                       duration: const Duration(milliseconds: 200),
                       opacity: _mainSelected == selectedIndex ? 1 : 0,
@@ -172,13 +299,38 @@ class SideNav extends StatelessWidget {
                     children: [
                       for (var i = 0; i < items.length - 1; i++)
                         Padding(
-                          padding: const EdgeInsets.only(bottom: _gap),
+                          padding: const EdgeInsets.only(bottom: SideNav._gap),
                           child: item(i),
                         ),
                     ],
                   ),
                 ],
               ),
+            ),
+                ),
+              ),
+              if (_up)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: _ScrollHint(down: false, onTap: () => _page(false)),
+                  ),
+                ),
+              if (_down)
+                Positioned(
+                  bottom: 6,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: _ScrollHint(
+                        down: true, dot: _badgeBelow, onTap: () => _page(true)),
+                  ),
+                ),
+              ],
+            ),
+            ),
             ),
           ),
           if (items.isNotEmpty)
@@ -205,6 +357,97 @@ class SideNav extends StatelessWidget {
         ],
       ),
         ],
+      ),
+    );
+  }
+}
+
+/// "More ⌄" at the bottom of the menu (and ⌃ at the top) when items are
+/// out of sight — bobs gently so it's noticed; tap to scroll.
+class _ScrollHint extends StatefulWidget {
+  const _ScrollHint({required this.down, required this.onTap, this.dot = false});
+
+  final bool down;
+  final VoidCallback onTap;
+
+  /// A hidden item below has something waiting.
+  final bool dot;
+
+  @override
+  State<_ScrollHint> createState() => _ScrollHintState();
+}
+
+class _ScrollHintState extends State<_ScrollHint>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _bob = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1100))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _bob.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final down = widget.down;
+    final pill = Container(
+      padding: EdgeInsets.fromLTRB(down ? 12 : 8, 5, down ? 8 : 8, 5),
+      decoration: BoxDecoration(
+        color: const Color(0xF0123028),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.7)),
+        boxShadow: const [
+          BoxShadow(color: Color(0x55000000), blurRadius: 10, offset: Offset(0, 3)),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (down)
+            Text('More',
+                style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white)),
+          Icon(down ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_up_rounded,
+              size: 20, color: AppColors.sun),
+          if (widget.dot) ...[
+            const SizedBox(width: 2),
+            Container(
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(
+                  color: Color(0xFFD64545), shape: BoxShape.circle),
+            ),
+          ],
+        ],
+      ),
+    );
+    return Semantics(
+      button: true,
+      label: down
+          ? (widget.dot ? 'More menu items below, one has something new' : 'More menu items below')
+          : 'Menu items above',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: still
+              ? pill
+              : AnimatedBuilder(
+                  animation: _bob,
+                  builder: (_, child) => Transform.translate(
+                    offset: Offset(0, Curves.easeInOut.transform(_bob.value) * (down ? 3 : -3)),
+                    child: child,
+                  ),
+                  child: pill,
+                ),
+        ),
       ),
     );
   }

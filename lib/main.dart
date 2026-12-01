@@ -18,7 +18,7 @@ Future<void> main() async {
   // Edge-to-edge on Android, transparent bars on both platforms.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(AppTheme.overlayStyle);
-  // Phones upright; tablets turn freely (reception desks use landscape).
+  // Phones upright; tablets in landscape.
   await Breakpoints.applyOrientation();
 
   // Logins, roles and the activity log live in Supabase (Mumbai).

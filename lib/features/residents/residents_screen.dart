@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/utils/name_match.dart';
+
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/split_pane.dart';
 import '../../core/theme/app_colors.dart';
@@ -90,7 +92,9 @@ class _ResidentsScreenState extends State<ResidentsScreen> {
       if (q.isNotEmpty &&
           !r.fullName.toLowerCase().contains(q) &&
           !r.id.toLowerCase().contains(q) &&
-          !r.room.toLowerCase().contains(q)) {
+          !r.room.toLowerCase().contains(q) &&
+          // Other spellings of the name ("Kunhikrishnan").
+          !NameMatch.like(q, r.fullName)) {
         return false;
       }
       return switch (_filter) {

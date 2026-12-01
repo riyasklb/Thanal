@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/split_pane.dart';
@@ -6,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/name_match.dart';
 import '../../core/widgets/monogram_avatar.dart';
 import '../../core/widgets/pressable.dart';
 import '../../core/widgets/resident_avatar.dart';
@@ -68,17 +70,91 @@ class _Hit {
   final Staff? staff;
 }
 
+/// A ready-made list: one tap shows everyone who fits.
+class _QuickList {
+  const _QuickList(this.id, this.label, this.icon, this.fg, this.bg, this.test,
+      {this.rightNow = false});
+
+  final String id;
+  final String label;
+  final IconData icon;
+  final Color fg;
+  final Color bg;
+  final bool Function(_Hit h, AppState app, DateTime now) test;
+
+  /// Shown as a big card in the tablet's "Right now" panel (and in the
+  /// left list only on phones).
+  final bool rightNow;
+}
+
+final _quickLists = <_QuickList>[
+  _QuickList('here', 'In the house now', Icons.door_front_door_outlined,
+      AppColors.success, AppColors.successSoft,
+      (h, app, now) => h.kind == _Kind.visitor && h.visitor!.hereNow,
+      rightNow: true),
+  _QuickList('hospital', 'In hospital', Icons.local_hospital_outlined,
+      AppColors.attention, AppColors.attentionSoft,
+      (h, app, now) =>
+          h.kind == _Kind.resident &&
+          h.resident!.status == ResidentStatus.hospital,
+      rightNow: true),
+  _QuickList('leave', 'On leave', Icons.luggage_outlined, AppColors.info,
+      AppColors.infoSoft,
+      (h, app, now) =>
+          h.kind == _Kind.resident && h.resident!.status == ResidentStatus.leave,
+      rightNow: true),
+  _QuickList('birthdays', 'Birthdays this week', Icons.cake_outlined,
+      AppColors.goldDeep, AppColors.sand,
+      (h, app, now) =>
+          h.kind == _Kind.resident &&
+          app.store.upcomingBirthdays(7).any((r) => r.id == h.resident!.id),
+      rightNow: true),
+  _QuickList('new', 'New this month', Icons.waving_hand_outlined,
+      AppColors.forest, AppColors.sage,
+      (h, app, now) =>
+          h.kind == _Kind.resident &&
+          now.difference(h.resident!.admittedOn).inDays <= 30),
+  _QuickList('dates', 'Donor dates in 30 days', Icons.event_repeat_outlined,
+      AppColors.goldDeep, AppColors.sand,
+      (h, app, now) =>
+          h.kind == _Kind.donor &&
+          h.donor!.remember.any((r) => r.daysFrom(now) <= 30)),
+  _QuickList('thank', 'Donors to thank', Icons.favorite_border_rounded,
+      AppColors.attention, AppColors.blush,
+      (h, app, now) =>
+          h.kind == _Kind.donor &&
+          (DonorInsight.of(h.donor!, app.guests.recordFor(h.donor!.id), now)
+                  .next
+                  ?.startsWith('Send a thank-you') ??
+              false)),
+  _QuickList('enquiries', 'Enquiries to call back', Icons.help_outline_rounded,
+      AppColors.info, AppColors.mist,
+      (h, app, now) =>
+          h.kind == _Kind.visitor &&
+          (VisitorInsight.of(h.visitor!, now)
+                  .next
+                  ?.startsWith('They came to enquire') ??
+              false)),
+  _QuickList('nologin', 'Staff without the app', Icons.phonelink_off_outlined,
+      AppColors.textSecondary, AppColors.neutralSoft,
+      (h, app, now) => h.kind == _Kind.staff && h.member == null),
+];
+
 /// "Find anyone": residents, donors, visitors and staff in one search — by
 /// name, phone, register number, room, place, group, job or a resident's
 /// relative.
 /// On a tablet the full profile opens beside the results.
 class GlobalSearchScreen extends StatefulWidget {
-  const GlobalSearchScreen({super.key});
+  const GlobalSearchScreen({super.key, this.list});
 
-  static Future<void> open(BuildContext context, {bool fromMenu = false}) =>
+  /// Open straight on a ready-made list (e.g. "hospital").
+  final String? list;
+
+  static Future<void> open(BuildContext context,
+          {bool fromMenu = false, String? list}) =>
       Navigator.of(context).push(MaterialPageRoute<void>(
           settings: fromMenu ? menuRoute : null,
-          builder: (_) => const GlobalSearchScreen()));
+          builder: (_) => GlobalSearchScreen(list: list)));
 
   @override
   State<GlobalSearchScreen> createState() => _GlobalSearchScreenState();
@@ -89,6 +165,51 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   final _focus = FocusNode();
   _Kind? _scope;
   String? _selected;
+
+  /// A ready-made list instead of typed words.
+  _QuickList? _list;
+
+  /// No exact match, so names that sound like it are shown.
+  bool _fuzzy = false;
+
+  /// People opened on this tablet, newest first (per login).
+  List<String> _recent = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _list = _quickLists.where((l) => l.id == widget.list).firstOrNull;
+    _loadRecent();
+  }
+
+  String get _recentKey =>
+      'thanal.recent.${AppScope.read(context).auth.current?.id ?? ''}';
+
+  Future<void> _loadRecent() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() => _recent = p.getStringList(_recentKey) ?? const []);
+    } catch (_) {}
+  }
+
+  void _remember(_Hit h) {
+    final next = [h.key, ..._recent.where((k) => k != h.key)].take(8).toList();
+    setState(() => _recent = next);
+    final key = _recentKey;
+    SharedPreferences.getInstance()
+        .then((p) => p.setStringList(key, next))
+        .catchError((_) => false);
+  }
+
+  void _pickList(_QuickList? l) {
+    setState(() {
+      _list = l;
+      _scope = null;
+      _selected = null;
+      if (l != null) _ctrl.clear();
+    });
+  }
 
   @override
   void dispose() {
@@ -101,8 +222,19 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   /// 4 = name starts with it, 3 = a word in the name does, 2 = name
   /// contains it, 1 = another field matches, 0 = no match.
-  static int _score(String q, String name, List<String> other) {
+  static int _score(bool fuzzy, String q, String name, List<String> other) {
     if (q.isEmpty) return 1;
+    if (fuzzy) {
+      // Second try, only when nothing matched exactly: names that sound
+      // the same ("Kunhikrishnan" finds "Kunjikrishnan").
+      if (NameMatch.like(q, name)) return 1;
+      for (final o in other) {
+        if (o.isNotEmpty && !_hasDigit.hasMatch(o) && NameMatch.like(q, o)) {
+          return 1;
+        }
+      }
+      return 0;
+    }
     final n = name.toLowerCase();
     if (n.startsWith(q)) return 4;
     if (n.split(RegExp(r'[\s.]+')).any((w) => w.startsWith(q))) return 3;
@@ -120,16 +252,20 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     return 0;
   }
 
-  List<_Hit> _search(BuildContext context) {
+  static final _hasDigit = RegExp(r'\d');
+
+  List<_Hit> _search(BuildContext context,
+      {bool fuzzy = false, bool everyone = false}) {
     final app = AppScope.of(context);
     final role = app.auth.role;
     final now = DateTime.now();
-    final q = _q;
+    final q = everyone ? '' : _q;
     final hits = <_Hit>[];
+    bool include(_Kind k) => everyone || _in(k);
 
-    if (role.seesResidents && _in(_Kind.resident)) {
+    if (role.seesResidents && include(_Kind.resident)) {
       for (final r in app.store.items) {
-        final s = _score(q, r.fullName, [
+        final s = _score(fuzzy, q, r.fullName, [
           r.id,
           r.room,
           r.nativePlace,
@@ -154,9 +290,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       }
     }
 
-    if (role.seesDonations && _in(_Kind.donor)) {
+    if (role.seesDonations && include(_Kind.donor)) {
       for (final d in app.guests.donors) {
-        final s = _score(q, d.who, [
+        final s = _score(fuzzy, q, d.who, [
           d.name,
           d.phone,
           d.place,
@@ -186,7 +322,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       }
     }
 
-    if (role.seesVisitors && _in(_Kind.visitor)) {
+    if (role.seesVisitors && include(_Kind.visitor)) {
       final records = VisitorRecord.group(
         guests: app.guests.all,
         residents: role.seesResidents ? app.store.items : const [],
@@ -195,7 +331,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       for (final v in records) {
         // Donors are found as donors (with their full record).
         if (v.donorId != null && role.seesDonations) continue;
-        final s = _score(q, v.name, [
+        final s = _score(fuzzy, q, v.name, [
           v.subtitle,
           v.phone,
           v.resident?.fullName ?? '',
@@ -216,7 +352,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       }
     }
 
-    if (_in(_Kind.staff)) hits.addAll(_staffHits(app, q, now));
+    if (include(_Kind.staff)) hits.addAll(_staffHits(app, q, now, fuzzy));
 
     hits.sort((a, b) {
       final s = b.score.compareTo(a.score);
@@ -241,7 +377,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     ];
   }
 
-  List<_Hit> _staffHits(AppState app, String q, DateTime now) {
+  List<_Hit> _staffHits(AppState app, String q, DateTime now, bool fuzzy) {
     final hits = <_Hit>[];
     for (final (m, st) in _people(app)) {
       final name = m?.name ?? st!.name;
@@ -249,7 +385,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       final dept = m?.department ?? st?.department;
       final phone = m?.phone ?? st?.phone ?? '';
       final place = m?.workPlace ?? st?.workPlace ?? '';
-      final s = _score(q, name, [
+      final s = _score(fuzzy, q, name, [
         m?.preferredName ?? '',
         phone,
         m?.whatsapp ?? '',
@@ -300,11 +436,34 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final role = app.auth.role;
-    final hits = _q.isEmpty ? const <_Hit>[] : _search(context);
+    final now = DateTime.now();
     final width = MediaQuery.sizeOf(context).width;
     final split =
         Breakpoints.useSidebar(context) && SplitPane.fits(width - 140);
-    if (split && _q.isNotEmpty) {
+
+    // Everyone this person may see — for lists and "recently opened".
+    final all = _search(context, everyone: true);
+    final byKey = {for (final h in all) h.key: h};
+
+    var hits = const <_Hit>[];
+    _fuzzy = false;
+    final list = _list;
+    if (list != null) {
+      hits = all.where((h) => list.test(h, app, now)).toList();
+      if (list.id == 'birthdays') {
+        hits.sort((a, b) => a.resident!
+            .daysToBirthday(now)
+            .compareTo(b.resident!.daysToBirthday(now)));
+      }
+    } else if (_q.isNotEmpty) {
+      hits = _search(context);
+      if (hits.isEmpty && RegExp('[a-z]{3,}').hasMatch(_q)) {
+        hits = _search(context, fuzzy: true);
+        _fuzzy = hits.isNotEmpty;
+      }
+    }
+    final searching = list != null || _q.isNotEmpty;
+    if (split && searching) {
       if (_selected == null || !hits.any((h) => h.key == _selected)) {
         _selected = hits.isEmpty ? null : hits.first.key;
       }
@@ -314,54 +473,98 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       if (role.seesResidents) _Kind.resident: app.store.items.length,
       if (role.seesDonations) _Kind.donor: app.guests.donors.length,
       if (role.seesVisitors)
-        _Kind.visitor: VisitorRecord.group(
-          guests: app.guests.all,
-          residents: role.seesResidents ? app.store.items : const [],
-          donors: app.guests.donors,
-        ).where((v) => v.donorId == null || !role.seesDonations).length,
+        _Kind.visitor: all.where((h) => h.kind == _Kind.visitor).length,
       _Kind.staff: _people(app).length,
     };
+    final lists = [
+      for (final l in _quickLists)
+        if (counts.keys.any((k) => all.any((h) => h.kind == k)))
+          (l, all.where((h) => l.test(h, app, now)).toList()),
+    ].where((e) => e.$2.isNotEmpty).toList();
+    final recent = [
+      for (final k in _recent)
+        if (byKey[k] != null) byKey[k]!
+    ];
 
-    final list = _ResultsList(
+    void open(_Hit h) {
+      _remember(h);
+      if (split) {
+        setState(() => _selected = h.key);
+      } else {
+        _openFull(context, h);
+      }
+    }
+
+    final results = _ResultsList(
       header: _SearchHeader(
         controller: _ctrl,
         focus: _focus,
         scope: _scope,
         counts: counts,
-        onChanged: () => setState(() {}),
-        onScope: (k) => setState(() => _scope = _scope == k ? null : k),
+        onChanged: () => setState(() {
+          if (_ctrl.text.isNotEmpty) _list = null;
+          if (_ctrl.text.isEmpty) _selected = null;
+        }),
+        onScope: (k) => setState(() {
+          _scope = _scope == k ? null : k;
+          _list = null;
+        }),
       ),
-      query: _q,
+      query: _fuzzy ? '' : _q,
+      typed: _q,
+      fuzzy: _fuzzy,
+      list: list,
+      onClearList: () => _pickList(null),
       hits: hits,
-      counts: counts,
       selected: split ? _selected : null,
-      onBrowse: (k) {
-        setState(() => _scope = k);
-        _focus.requestFocus();
-      },
-      onOpen: (h) => split
-          ? setState(() => _selected = h.key)
-          : _openFull(context, h),
+      start: searching
+          ? null
+          : _StartView(
+              recent: recent,
+              lists: [
+                for (final e in lists)
+                  if (!split || !e.$1.rightNow) e
+              ],
+              selected: split ? _selected : null,
+              onOpen: open,
+              onList: _pickList,
+              onBack: split && _selected != null
+                  ? () => setState(() => _selected = null)
+                  : null,
+            ),
+      onOpen: open,
     );
 
     if (!split) {
-      return Scaffold(backgroundColor: AppColors.ivory, body: list);
+      return Scaffold(backgroundColor: AppColors.ivory, body: results);
     }
-    final chosen = hits.where((h) => h.key == _selected).firstOrNull;
+    final chosen = (searching ? hits : all)
+        .where((h) => h.key == _selected)
+        .firstOrNull;
     return Scaffold(
       backgroundColor: AppColors.ivory,
       body: SplitPane(
         nested: true,
         detailKey: ValueKey(chosen?.key ?? 'none'),
-        list: list,
-        detail: chosen == null
-            ? const SplitPlaceholder(
-                icon: Icons.manage_search_rounded,
-                title: 'Find anyone',
-                message:
-                    'Type a name, phone, room or register number. Their full profile opens here.',
-              )
-            : _detailFor(chosen),
+        list: results,
+        detail: chosen != null
+            ? _detailFor(chosen)
+            : searching
+                ? SplitPlaceholder(
+                    icon: Icons.person_search_outlined,
+                    title: 'No one found',
+                    message: list != null
+                        ? 'Nobody is on this list right now.'
+                        : 'Try fewer letters, or the last digits of a phone.',
+                  )
+                : _RightNow(
+                    lists: [
+                      for (final e in lists)
+                        if (e.$1.rightNow) e
+                    ],
+                    onList: _pickList,
+                    onOpen: open,
+                  ),
       ),
     );
   }
@@ -477,7 +680,7 @@ class _SearchHeader extends StatelessWidget {
               onChanged: (_) => onChanged(),
               style: text.titleMedium,
               decoration: InputDecoration(
-                hintText: 'Name, phone, room, job or register no.',
+                hintText: 'Name, phone, room or reg. no.',
                 filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
@@ -559,19 +762,31 @@ class _ResultsList extends StatelessWidget {
   const _ResultsList({
     required this.header,
     required this.query,
+    required this.typed,
+    required this.fuzzy,
+    required this.list,
+    required this.onClearList,
     required this.hits,
-    required this.counts,
     required this.selected,
-    required this.onBrowse,
+    required this.start,
     required this.onOpen,
   });
 
   final Widget header;
+
+  /// What to highlight in names ('' when matching by sound).
   final String query;
+
+  /// What was typed.
+  final String typed;
+  final bool fuzzy;
+  final _QuickList? list;
+  final VoidCallback onClearList;
   final List<_Hit> hits;
-  final Map<_Kind, int> counts;
   final String? selected;
-  final ValueChanged<_Kind> onBrowse;
+
+  /// What shows before anything is typed.
+  final Widget? start;
   final ValueChanged<_Hit> onOpen;
 
   @override
@@ -590,146 +805,462 @@ class _ResultsList extends StatelessWidget {
             EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 40),
         children: [
           header,
-          if (query.isEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
-              child: Text('BROWSE', style: text.labelSmall),
-            ),
-            for (final e in counts.entries)
+          if (start != null)
+            start!
+          else ...[
+            if (list != null)
+              _Banner(
+                icon: list!.icon,
+                fg: list!.fg,
+                bg: list!.bg,
+                text:
+                    '${list!.label} · ${hits.length} ${hits.length == 1 ? 'person' : 'people'}',
+                action: ('Clear', onClearList),
+              ),
+            if (fuzzy)
+              _Banner(
+                icon: Icons.spellcheck_rounded,
+                fg: AppColors.goldDeep,
+                bg: AppColors.sand,
+                text: 'No exact match for “$typed”. '
+                    'Showing names that sound like it.',
+              ),
+            if (hits.isEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                child: _BrowseTile(
-                    kind: e.key, count: e.value, onTap: () => onBrowse(e.key)),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-              child: Text(
-                'Tips: type part of a name (“thank”), the last digits of a phone, '
-                'a room (“Block D”), a register number, a job (“nurse”, “driver”), '
-                'or a relative’s name to find who they visit.',
-                style: text.bodySmall?.copyWith(height: 1.45),
-              ),
-            ),
-          ] else if (hits.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 40, 24, 0),
-              child: Column(
-                children: [
-                  const Icon(Icons.person_search_outlined,
-                      size: 48, color: AppColors.muted),
-                  const SizedBox(height: 12),
-                  Text('No one found for “$query”',
-                      style: text.titleMedium, textAlign: TextAlign.center),
-                  const SizedBox(height: 4),
-                  Text('Try fewer letters, or a phone number.',
-                      style: text.bodySmall),
-                ],
-              ),
-            )
-          else
-            for (final g in groups.entries) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
-                child: Row(
+                padding: const EdgeInsets.fromLTRB(24, 40, 24, 0),
+                child: Column(
                   children: [
-                    Icon(g.key.icon, size: 16, color: AppColors.goldDeep),
-                    const SizedBox(width: 6),
-                    Text('${g.key.label.toUpperCase()} · ${g.value.length}',
-                        style: text.labelSmall),
+                    const Icon(Icons.person_search_outlined,
+                        size: 48, color: AppColors.muted),
+                    const SizedBox(height: 12),
+                    Text(
+                        list != null
+                            ? 'Nobody on this list right now'
+                            : 'No one found for “$typed”',
+                        style: text.titleMedium,
+                        textAlign: TextAlign.center),
+                    const SizedBox(height: 4),
+                    Text('Try fewer letters, or a phone number.',
+                        style: text.bodySmall),
                   ],
                 ),
-              ),
-              for (final h in g.value.take(40))
+              )
+            else
+              for (final g in groups.entries) ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: _HitCard(
-                    hit: h,
-                    query: query,
-                    selected: h.key == selected,
-                    onTap: () => onOpen(h),
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
+                  child: Row(
+                    children: [
+                      Icon(g.key.icon, size: 16, color: AppColors.goldDeep),
+                      const SizedBox(width: 6),
+                      Text('${g.key.label.toUpperCase()} · ${g.value.length}',
+                          style: text.labelSmall),
+                    ],
                   ),
                 ),
-              if (g.value.length > 40)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
-                  child: Text(
-                      '${g.value.length - 40} more — type a little more to narrow it down.',
-                      style: text.bodySmall),
-                ),
-            ],
+                for (final h in g.value.take(40))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: _HitCard(
+                      hit: h,
+                      query: query,
+                      selected: h.key == selected,
+                      onTap: () => onOpen(h),
+                    ),
+                  ),
+                if (g.value.length > 40)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
+                    child: Text(
+                        '${g.value.length - 40} more — type a little more to narrow it down.',
+                        style: text.bodySmall),
+                  ),
+              ],
+          ],
         ],
       ),
     );
   }
 }
 
-class _BrowseTile extends StatelessWidget {
-  const _BrowseTile(
-      {required this.kind, required this.count, required this.onTap});
-  final _Kind kind;
-  final int count;
-  final VoidCallback onTap;
+/// A coloured strip above results: the list shown, or "sounds like".
+class _Banner extends StatelessWidget {
+  const _Banner({
+    required this.icon,
+    required this.fg,
+    required this.bg,
+    required this.text,
+    this.action,
+  });
+
+  final IconData icon;
+  final Color fg;
+  final Color bg;
+  final String text;
+  final (String, VoidCallback)? action;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        padding: EdgeInsets.fromLTRB(14, 10, action == null ? 14 : 4, 10),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: fg),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(text,
+                  style: TextStyle(
+                      fontSize: 13.5, fontWeight: FontWeight.w600, color: fg)),
+            ),
+            if (action != null)
+              TextButton.icon(
+                onPressed: action!.$2,
+                style: TextButton.styleFrom(foregroundColor: fg),
+                icon: const Icon(Icons.close_rounded, size: 16),
+                label: Text(action!.$1),
+              ),
+          ],
+        ),
+      );
+}
+
+// ------------------------------------------------------- before typing
+
+/// Before anything is typed: people opened recently, then ready-made lists.
+class _StartView extends StatelessWidget {
+  const _StartView({
+    required this.recent,
+    required this.lists,
+    required this.selected,
+    required this.onOpen,
+    required this.onList,
+    required this.onBack,
+  });
+
+  final List<_Hit> recent;
+  final List<(_QuickList, List<_Hit>)> lists;
+  final String? selected;
+  final ValueChanged<_Hit> onOpen;
+  final ValueChanged<_QuickList> onList;
+
+  /// Tablet, a recent person open on the right: back to "Right now".
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final (tint, fg, hint) = switch (kind) {
-      _Kind.resident => (
-          AppColors.sage,
-          AppColors.forest,
-          'Search by name, room, register no. or a relative'
-        ),
-      _Kind.donor => (
-          AppColors.sand,
-          AppColors.goldDeep,
-          'Profiles, totals given, dates to remember'
-        ),
-      _Kind.visitor => (
-          AppColors.mist,
-          AppColors.info,
-          'Family, groups, volunteers and enquiries'
-        ),
-      _Kind.staff => (
-          AppColors.blush,
-          AppColors.attention,
-          'Name, phone, job, department or ward'
-        ),
-    };
-    return Pressable(
-      onTap: onTap,
-      semanticLabel: 'Search ${kind.label}',
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          border: Border.all(color: AppColors.hairline),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                  color: tint, borderRadius: BorderRadius.circular(14)),
-              child: Icon(kind.icon, color: fg),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (onBack != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: onBack,
+                style:
+                    TextButton.styleFrom(foregroundColor: AppColors.primary),
+                icon: const Icon(Icons.dashboard_outlined, size: 18),
+                label: const Text('Back to Right now'),
+              ),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+        if (recent.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+            child: Text('RECENTLY OPENED', style: text.labelSmall),
+          ),
+          SizedBox(
+            height: 104,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: recent.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (context, i) {
+                final h = recent[i];
+                final on = h.key == selected;
+                return Pressable(
+                  onTap: () => onOpen(h),
+                  semanticLabel: 'Open ${h.title}',
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 82,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(
+                      color: on ? AppColors.sand : Colors.transparent,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: Column(
+                      children: [
+                        _avatarFor(h, 52),
+                        const SizedBox(height: 6),
+                        Text(h.title.split(' ').first,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.labelMedium),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+        if (lists.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+            child: Text('READY-MADE LISTS', style: text.labelSmall),
+          ),
+          for (final (l, people) in lists)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Pressable(
+                onTap: () => onList(l),
+                semanticLabel: '${l.label}, ${people.length}',
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    border: Border.all(color: AppColors.hairline),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                            color: l.bg,
+                            borderRadius: BorderRadius.circular(12)),
+                        child: Icon(l.icon, size: 20, color: l.fg),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: Text(l.label,
+                              style: text.titleSmall
+                                  ?.copyWith(fontSize: 15))),
+                      _Faces(people: people),
+                      const SizedBox(width: 10),
+                      Text('${people.length}',
+                          style: AppTypography.stat(20).copyWith(color: l.fg)),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right_rounded,
+                          color: AppColors.muted),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          child: Text(
+            'Tip: type part of a name, the last digits of a phone, a room, a '
+            'job or a relative’s name. Spelling doesn’t have to be exact.',
+            style: text.bodySmall?.copyWith(height: 1.45),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Up to three overlapping faces.
+class _Faces extends StatelessWidget {
+  const _Faces({required this.people});
+  final List<_Hit> people;
+  static const size = 28.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = people.take(3).toList();
+    if (shown.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      width: size + (shown.length - 1) * size * 0.62,
+      height: size,
+      child: Stack(
+        children: [
+          for (final (i, h) in shown.indexed)
+            Positioned(
+              left: i * size * 0.62,
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.surface, width: 2),
+                ),
+                child: _avatarFor(h, size - 4),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tablet, nothing chosen: what's happening right now, as big cards.
+class _RightNow extends StatelessWidget {
+  const _RightNow(
+      {required this.lists, required this.onList, required this.onOpen});
+
+  final List<(_QuickList, List<_Hit>)> lists;
+  final ValueChanged<_QuickList> onList;
+  final ValueChanged<_Hit> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final now = DateTime.now();
+    return ColoredBox(
+      color: AppColors.card,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(28, 28, 28, 40),
+        children: [
+          Text(Formatters.longDate(now).toUpperCase(),
+              style: text.labelSmall?.copyWith(color: AppColors.goldDeep)),
+          const SizedBox(height: 4),
+          Text('Right now', style: AppTypography.serif(30)),
+          const SizedBox(height: 4),
+          Text('Who is here, who is away, and whose day it is.',
+              style: text.bodyMedium),
+          const SizedBox(height: 20),
+          if (lists.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppColors.successSoft,
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+              ),
+              child: Row(
                 children: [
-                  Text(kind.label, style: text.titleMedium),
-                  Text(hint, style: text.bodySmall),
+                  const Icon(Icons.home_rounded, color: AppColors.success),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                        'A quiet moment — everyone is home and no visitors '
+                        'are in the house.',
+                        style: text.bodyMedium),
+                  ),
                 ],
               ),
             ),
-            Text(Formatters.number(count),
-                style: AppTypography.stat(26).copyWith(color: fg)),
-          ],
-        ),
+          for (final (l, people) in lists)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(18, 16, 12, 12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.xl),
+                  border: Border.all(color: AppColors.hairline),
+                  boxShadow: const [
+                    BoxShadow(
+                        color: Color(0x0A1E293B),
+                        blurRadius: 18,
+                        offset: Offset(0, 8)),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                              color: l.bg,
+                              borderRadius: BorderRadius.circular(13)),
+                          child: Icon(l.icon, color: l.fg),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: Text(l.label, style: text.titleMedium)),
+                        Text('${people.length}',
+                            style:
+                                AppTypography.stat(28).copyWith(color: l.fg)),
+                        const SizedBox(width: 6),
+                        TextButton(
+                          onPressed: () => onList(l),
+                          style: TextButton.styleFrom(
+                              foregroundColor: AppColors.primary),
+                          child: const Text('See all'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    for (final h in people.take(3))
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => onOpen(h),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 6, horizontal: 2),
+                          child: Row(
+                            children: [
+                              _avatarFor(h, 38),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(h.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: text.labelLarge
+                                            ?.copyWith(fontSize: 14)),
+                                    Text(_why(l, h, now),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: text.bodySmall
+                                            ?.copyWith(fontSize: 12.5)),
+                                  ],
+                                ),
+                              ),
+                              const Icon(Icons.chevron_right_rounded,
+                                  color: AppColors.muted),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (people.length > 3)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 2, top: 2),
+                        child: Text('+${people.length - 3} more',
+                            style: text.bodySmall),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
     );
+  }
+
+  /// One line on why this person is on the list.
+  static String _why(_QuickList l, _Hit h, DateTime now) {
+    switch (l.id) {
+      case 'birthdays':
+        final r = h.resident!;
+        final days = r.daysToBirthday(now);
+        final turns = r.age + (days == 0 ? 0 : 1);
+        return days == 0
+            ? 'Turns $turns today 🎂'
+            : 'Turns $turns ${days == 1 ? 'tomorrow' : 'in $days days'}';
+      case 'here':
+        final v = h.visitor!;
+        final e = v.entries.where((e) => e.active).firstOrNull;
+        final since = e == null ? '' : ' · since ${Formatters.time(e.at)}';
+        return '${v.subtitle.isNotEmpty ? v.subtitle : v.mainPurpose}$since';
+      default:
+        return h.subtitle;
+    }
   }
 }
 
@@ -751,24 +1282,7 @@ class _HitCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final h = hit;
     final (pillLabel, pillFg, pillBg) = _pill(context, h);
-    final avatar = switch (h.kind) {
-      _Kind.resident => ResidentAvatar(resident: h.resident!, size: 50),
-      _Kind.donor => DonorAvatar(donor: h.donor!, size: 50),
-      _Kind.visitor => MonogramAvatar(
-          name: h.title,
-          size: 50,
-          background: AppColors.mist,
-          foreground: AppColors.info),
-      _Kind.staff => MonogramAvatar(
-          name: h.member?.name ?? h.staff!.name,
-          size: 50,
-          background: h.member?.role.tint ?? AppColors.blush,
-          foreground: h.member?.role.accent ?? AppColors.attention,
-          image: switch (h.member?.photoUrl ?? h.staff?.photoUrl) {
-            final url? => ThrottledNetworkImage(url),
-            null => null,
-          }),
-    };
+    final avatar = _avatarFor(h, 50);
     return Pressable(
       onTap: onTap,
       semanticLabel: h.title,
@@ -869,6 +1383,26 @@ class _HitCard extends StatelessWidget {
     };
   }
 }
+
+/// The person's picture (or initials), any kind.
+Widget _avatarFor(_Hit h, double size) => switch (h.kind) {
+      _Kind.resident => ResidentAvatar(resident: h.resident!, size: size),
+      _Kind.donor => DonorAvatar(donor: h.donor!, size: size),
+      _Kind.visitor => MonogramAvatar(
+          name: h.title,
+          size: size,
+          background: AppColors.mist,
+          foreground: AppColors.info),
+      _Kind.staff => MonogramAvatar(
+          name: h.member?.name ?? h.staff!.name,
+          size: size,
+          background: h.member?.role.tint ?? AppColors.blush,
+          foreground: h.member?.role.accent ?? AppColors.attention,
+          image: switch (h.member?.photoUrl ?? h.staff?.photoUrl) {
+            final url? => ThrottledNetworkImage(url),
+            null => null,
+          }),
+    };
 
 /// Bold, gold-underlined match inside [text].
 TextSpan _highlight(String text, String query, TextStyle base) {

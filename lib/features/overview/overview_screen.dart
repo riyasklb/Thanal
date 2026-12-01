@@ -16,6 +16,7 @@ import '../admin/activity_screen.dart';
 import '../donors/donor_profile_screen.dart';
 import '../donors/donors_screen.dart';
 import '../residents/resident_profile_screen.dart';
+import '../residents/residents_screen.dart';
 import '../rooms/rooms_screen.dart';
 import '../shared/by_line.dart';
 import '../search/global_search_screen.dart';
@@ -318,7 +319,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
         tint: AppColors.sage,
         fg: AppColors.forest,
         trend: d.residentsTrend,
-        onTap: () => GlobalSearchScreen.open(context),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const ResidentsScreen())),
       ),
       _Tile(
         label: d.urgent > 0 ? 'Need you now' : 'Things to look at',

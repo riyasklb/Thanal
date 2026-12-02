@@ -18,7 +18,7 @@ import 'care_sheets.dart';
 
 /// Everything the care team needs for this shift, on one screen:
 /// medicine rounds, what the last shift handed over, who is in hospital,
-/// today's appointments and medicines running low.
+/// today's appointments (and medicines running low, when stock is on).
 class CareTodayScreen extends StatelessWidget {
   const CareTodayScreen({super.key});
 
@@ -85,7 +85,8 @@ class CareTodayScreen extends StatelessWidget {
         ('$dosesDone/$dosesTotal', 'doses today', Icons.medication_outlined),
         ('${trips.length}', 'in hospital', Icons.local_hospital_outlined),
         ('${todays.length}', 'appointments today', Icons.event_outlined),
-        ('${low.length}', 'medicines low', Icons.inventory_2_outlined),
+        if (medicineStockEnabled)
+          ('${low.length}', 'medicines low', Icons.inventory_2_outlined),
       ],
       onRound: () => MedicationRoundScreen.open(context),
       onHandover: handoverEnabled ? () => showHandoverSheet(context) : null,
@@ -233,8 +234,10 @@ class CareTodayScreen extends StatelessWidget {
                         roundsCard,
                         const SizedBox(height: 16),
                         hospitalCard,
-                        const SizedBox(height: 16),
-                        stockCard,
+                        if (medicineStockEnabled) ...[
+                          const SizedBox(height: 16),
+                          stockCard,
+                        ],
                       ]),
                     ),
                     const SizedBox(width: 16),
@@ -264,8 +267,10 @@ class CareTodayScreen extends StatelessWidget {
                     const SizedBox(height: 16),
                     handoverCard,
                   ],
-                  const SizedBox(height: 16),
-                  stockCard,
+                  if (medicineStockEnabled) ...[
+                    const SizedBox(height: 16),
+                    stockCard,
+                  ],
                 ]);
           return RefreshIndicator(
             onRefresh: () => care.load(quiet: true),

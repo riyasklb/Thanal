@@ -32,7 +32,7 @@ List<AttentionItem> shiftNotices(AppState app, DateTime now) {
       ..addAll(_rounds(app, now))
       ..addAll(_hospital(app, now))
       ..addAll(_appointments(app, now))
-      ..addAll(_stock(app))
+      ..addAll(medicineStockEnabled ? _stock(app) : const [])
       ..addAll(_courses(app, today))
       ..addAll(_alerts(app));
   }

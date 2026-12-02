@@ -6,6 +6,7 @@ import '../../../data/insights/insights.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
 import '../../alerts/alert_card.dart';
+import '../../rooms/resident_room_card.dart';
 import '../../shared/insight_card.dart';
 import '../sheets/document_sheets.dart';
 import '../widgets/profile_parts.dart';
@@ -39,7 +40,10 @@ List<Widget> overviewTab(BuildContext context, Resident r,
         FactRow(icon: Icons.tag_rounded, label: 'Register no.', value: r.id, last: true),
       ]),
     );
-  if (basic) return [about];
+  final room = AppScope.of(context).auth.role.seesRooms
+      ? ResidentRoomSection(resident: r)
+      : null;
+  if (basic) return [about, ?room];
 
   return [
     Padding(
@@ -101,6 +105,7 @@ List<Widget> overviewTab(BuildContext context, Resident r,
             last: true),
       ]),
     ),
+    ?room,
     about,
     if (r.goals.isNotEmpty)
       ProfileSection(

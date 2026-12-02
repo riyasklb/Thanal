@@ -71,7 +71,9 @@ class CareStore extends ChangeNotifier {
     try {
       final r = await Future.wait([
         api.doses(from: today.subtract(const Duration(days: 13))),
-        api.stock(),
+        medicineStockEnabled
+            ? api.stock()
+            : Future.value(const <MedStock>[]),
         api.trips(since: today.subtract(const Duration(days: 180))),
         api.appointments(
             from: today.subtract(const Duration(days: 60)),
@@ -207,6 +209,7 @@ class CareStore extends ChangeNotifier {
   List<(Resident, Medication, MedStock, int)> lowStock(
       List<Resident> residents) {
     final out = <(Resident, Medication, MedStock, int)>[];
+    if (!medicineStockEnabled) return out;
     for (final r in residents) {
       final perDay = <String, int>{};
       for (final m in r.medications) {

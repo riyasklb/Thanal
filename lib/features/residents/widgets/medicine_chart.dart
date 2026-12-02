@@ -16,8 +16,9 @@ String _clock(TimeOfDay t) => Formatters.timeOfDay(t.hour, t.minute);
 DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// The resident's medicine chart and what was actually given over the last
-/// days, in one card. Tap a medicine to change or stop it; tap its stock
-/// line to count the strip; "Give now" for when-needed medicines.
+/// days, in one card. Tap a medicine to change or stop it; "Give now" for
+/// when-needed medicines. (The stock line shows only when
+/// [medicineStockEnabled] is on.)
 class MedicineChart extends StatelessWidget {
   const MedicineChart({super.key, required this.resident});
   final Resident resident;
@@ -375,8 +376,10 @@ class _RegularRow extends StatelessWidget {
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: AppColors.info)),
-                  const SizedBox(height: 2),
-                  StockLine(resident: r, medicine: m, tappable: editable),
+                  if (medicineStockEnabled) ...[
+                    const SizedBox(height: 2),
+                    StockLine(resident: r, medicine: m, tappable: editable),
+                  ],
                 ],
               ),
             ),

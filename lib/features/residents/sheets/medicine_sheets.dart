@@ -536,7 +536,7 @@ class _MedicineFormState extends State<_MedicineForm> {
           ],
         ),
 
-        // ---- paper and stock
+        // ---- prescription paper (and stock, when switched on)
         const SizedBox(height: AppSpacing.md),
         if (e?.prescriptionDocId != null && _prescription == null)
           _PrescriptionOnFile(resident: r, docId: e!.prescriptionDocId!,
@@ -556,7 +556,7 @@ class _MedicineFormState extends State<_MedicineForm> {
                     ? AppColors.charcoal
                     : AppColors.success),
           ),
-        if (e == null && !_asNeeded) ...[
+        if (medicineStockEnabled && e == null && !_asNeeded) ...[
           const SizedBox(height: AppSpacing.md),
           AppTextField(
             key: const ValueKey('med-stock'),
@@ -601,7 +601,9 @@ class _MedicineFormState extends State<_MedicineForm> {
                   final care = AppScope.read(context).care;
                   final saved = await store.saveMedicine(r.id, plan,
                       prescription: _prescription);
-                  final count = int.tryParse(_stock.text);
+                  final count = medicineStockEnabled
+                      ? int.tryParse(_stock.text)
+                      : null;
                   if (count != null) {
                     await care.setStock(
                         saved, plan.doseAt(DateTime.now()), count,

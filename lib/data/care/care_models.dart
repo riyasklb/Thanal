@@ -171,6 +171,13 @@ class CareAppointment {
 /// turning this back on is all it takes.
 const bool handoverEnabled = false;
 
+/// Medicine stock (counting strips, "running low" warnings, ordering).
+/// Switched off for now: the medicine chart, the add-medicine form, Care
+/// today and the Home bell leave it out, and it isn't loaded. The
+/// `med_stock` table and the code stay, so turning this back on is all
+/// it takes.
+const bool medicineStockEnabled = false;
+
 /// Care shifts: morning 6–2, evening 2–10, night 10–6.
 enum Shift {
   morning('Morning', 6, 14, Icons.wb_sunny_outlined),

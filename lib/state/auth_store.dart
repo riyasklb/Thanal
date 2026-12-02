@@ -273,7 +273,8 @@ class AuthStore extends ChangeNotifier {
     await loadAccounts();
   }
 
-  Future<List<ActivityEntry>> activity() => api.activity();
+  Future<List<ActivityEntry>> activity({DateTime? from, DateTime? to}) =>
+      api.activity(from: from, to: to);
 
   @override
   void dispose() {

@@ -317,17 +317,20 @@ class AuthApi {
         .catchError((_) {});
   }
 
-  Future<List<ActivityEntry>> activity() async {
+  /// Newest first. [from] / [to] narrow it to a period (to is exclusive).
+  Future<List<ActivityEntry>> activity(
+      {DateTime? from, DateTime? to, int limit = 1500}) async {
     try {
-      final rows = await _db
-          .from('activity_log')
-          .select()
-          .order('at', ascending: false)
-          .limit(300);
+      var q = _db.from('activity_log').select();
+      if (from != null) q = q.gte('at', from.toUtc().toIso8601String());
+      if (to != null) q = q.lt('at', to.toUtc().toIso8601String());
+      final rows = await q.order('at', ascending: false).limit(limit);
       return [
         for (final r in rows)
           ActivityEntry(
-            at: _date(r['at']) ?? DateTime.now(),
+            id: (r['id'] as num?)?.toInt(),
+            actorId: r['actor'] as String?,
+            at: (_date(r['at']) ?? DateTime.now()).toLocal(),
             actorName: (r['actor_name'] as String?)?.isNotEmpty == true
                 ? r['actor_name'] as String
                 : 'System',
@@ -341,4 +344,19 @@ class AuthApi {
       _fail(e, 'Couldn’t load the activity log.');
     }
   }
+
+  /// Calls [onChange] when someone does something (Super Admin only —
+  /// the table's read rule applies to live updates too).
+  RealtimeChannel watchActivity(void Function() onChange) {
+    final ch = _db.channel('activity-log');
+    ch.onPostgresChanges(
+      event: PostgresChangeEvent.insert,
+      schema: 'public',
+      table: 'activity_log',
+      callback: (_) => onChange(),
+    );
+    return ch..subscribe();
+  }
+
+  Future<void> unwatch(RealtimeChannel ch) => _db.removeChannel(ch);
 }

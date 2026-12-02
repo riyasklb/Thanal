@@ -67,6 +67,8 @@ class Account {
 /// One line in the activity log: who did what, when.
 class ActivityEntry {
   const ActivityEntry({
+    this.id,
+    this.actorId,
     required this.at,
     required this.actorName,
     this.actorRole,
@@ -74,6 +76,10 @@ class ActivityEntry {
     this.detail = '',
   });
 
+  final int? id;
+
+  /// The login that did it (null for the system).
+  final String? actorId;
   final DateTime at;
   final String actorName;
   final AppRole? actorRole;

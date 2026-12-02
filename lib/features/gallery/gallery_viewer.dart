@@ -9,24 +9,31 @@ import '../../data/models.dart';
 
 /// Full-screen photo viewer: hero transition in, swipe between photos,
 /// pinch / double-tap to zoom, drag down to close, tap to hide the chrome,
-/// and a thumbnail strip to jump around.
+/// and a thumbnail strip to jump around. A play button runs a slideshow
+/// (a gold bar at the top shows the time left on each photo); touching the
+/// photos pauses it.
 class GalleryViewer extends StatefulWidget {
   const GalleryViewer({
     super.key,
     required this.photos,
     required this.initialIndex,
     required this.heroPrefix,
+    this.autoplay = false,
   });
 
   final List<GalleryPhoto> photos;
   final int initialIndex;
   final String heroPrefix;
 
+  /// Start the slideshow straight away, with the captions hidden.
+  final bool autoplay;
+
   static Future<void> open(
     BuildContext context, {
     required List<GalleryPhoto> photos,
     required int initialIndex,
     required String heroPrefix,
+    bool autoplay = false,
   }) =>
       Navigator.of(context).push(PageRouteBuilder<void>(
         opaque: false,
@@ -37,6 +44,7 @@ class GalleryViewer extends StatefulWidget {
           photos: photos,
           initialIndex: initialIndex,
           heroPrefix: heroPrefix,
+          autoplay: autoplay,
         ),
         transitionsBuilder: (_, anim, _, child) =>
             FadeTransition(opacity: anim, child: child),
@@ -47,7 +55,7 @@ class GalleryViewer extends StatefulWidget {
 }
 
 class _GalleryViewerState extends State<GalleryViewer>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final PageController _pages =
       PageController(initialPage: widget.initialIndex);
   late final ScrollController _thumbs = ScrollController();
@@ -58,7 +66,17 @@ class _GalleryViewerState extends State<GalleryViewer>
 
   late int _index = widget.initialIndex;
   final _zoom = TransformationController();
-  bool _chrome = true;
+  late bool _chrome = !widget.autoplay;
+
+  /// Slideshow: each photo stays this long.
+  static const _dwell = Duration(milliseconds: 4500);
+  late final AnimationController _show =
+      AnimationController(vsync: this, duration: _dwell)
+        ..addListener(() => setState(() {}))
+        ..addStatusListener((s) {
+          if (s == AnimationStatus.completed) _advance();
+        });
+  late bool _playing = widget.autoplay;
   bool _zoomed = false;
   double _drag = 0;
   double _dragFrom = 0;
@@ -70,6 +88,29 @@ class _GalleryViewerState extends State<GalleryViewer>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncThumbs(false));
+    if (_playing) _show.forward(from: 0);
+  }
+
+  void _advance() {
+    if (!mounted || !_pages.hasClients) return;
+    final next = (_index + 1) % widget.photos.length;
+    if (next == 0) {
+      _pages.jumpToPage(0);
+    } else {
+      _pages.nextPage(
+          duration: const Duration(milliseconds: 650),
+          curve: Curves.easeInOutCubic);
+    }
+  }
+
+  void _setPlaying(bool on) {
+    setState(() => _playing = on);
+    if (on) {
+      _show.forward(from: 0);
+    } else {
+      _show.stop();
+      _show.value = 0;
+    }
   }
 
   @override
@@ -77,6 +118,7 @@ class _GalleryViewerState extends State<GalleryViewer>
     _pages.dispose();
     _thumbs.dispose();
     _snap.dispose();
+    _show.dispose();
     _zoom.dispose();
     super.dispose();
   }
@@ -102,9 +144,11 @@ class _GalleryViewerState extends State<GalleryViewer>
       _zoomed = false;
     });
     _syncThumbs();
+    if (_playing) _show.forward(from: 0);
   }
 
   void _toggleZoom(TapDownDetails d) {
+    if (_playing) _setPlaying(false);
     if (_zoomed) {
       _zoom.value = Matrix4.identity();
       setState(() => _zoomed = false);
@@ -147,13 +191,21 @@ class _GalleryViewerState extends State<GalleryViewer>
               onTap: () => setState(() => _chrome = !_chrome),
               onVerticalDragUpdate: _zoomed
                   ? null
-                  : (d) => setState(() => _drag += d.delta.dy),
+                  : (d) {
+                      if (_playing) _setPlaying(false);
+                      setState(() => _drag += d.delta.dy);
+                    },
               onVerticalDragEnd: _zoomed ? null : _endDrag,
               child: Transform.translate(
                 offset: Offset(0, _drag),
                 child: Transform.scale(
                   scale: 1 - (_drag.abs() / 2400).clamp(0.0, 0.12),
-                  child: PageView.builder(
+                  child: NotificationListener<UserScrollNotification>(
+                    onNotification: (_) {
+                      if (_playing) _setPlaying(false);
+                      return false;
+                    },
+                    child: PageView.builder(
                     controller: _pages,
                     physics: _zoomed
                         ? const NeverScrollableScrollPhysics()
@@ -194,9 +246,27 @@ class _GalleryViewerState extends State<GalleryViewer>
                       );
                     },
                   ),
+                  ),
                 ),
               ),
             ),
+
+            // Slideshow: time left on this photo.
+            if (_playing)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: SafeArea(
+                  bottom: false,
+                  child: LinearProgressIndicator(
+                    value: _show.value,
+                    minHeight: 3,
+                    backgroundColor: Colors.white.withValues(alpha: 0.12),
+                    color: AppColors.gold,
+                  ),
+                ),
+              ),
 
             // Top bar
             _Chrome(
@@ -215,6 +285,14 @@ class _GalleryViewerState extends State<GalleryViewer>
                         onTap: () => Navigator.of(context).pop(),
                       ),
                       const Spacer(),
+                      _RoundIcon(
+                        icon: _playing
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        label: _playing ? 'Pause slideshow' : 'Play slideshow',
+                        onTap: () => _setPlaying(!_playing),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 6),

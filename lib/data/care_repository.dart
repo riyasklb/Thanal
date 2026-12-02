@@ -37,14 +37,63 @@ class CareRepository {
   static const _landscape = 2048 / 1365;
   static const _portrait = 1365 / 2048;
 
-  /// Photo gallery (bundled). Featured photos lead the carousel.
+  /// Photo gallery (bundled). The first [featuredCount] lead the carousel.
+  static const featuredCount = 6;
   static const gallery = <GalleryPhoto>[
+    // ---- featured
     GalleryPhoto(
       path: _meal,
       title: 'Sadya, together',
       caption: 'Lunch on banana leaves — every meal is shared at one long table.',
       category: GalleryCategory.dailyLife,
       aspectRatio: 1.5,
+    ),
+    GalleryPhoto(
+      path: '$_img/906736066_1725034725638939_8466935730966993842_n.jpeg',
+      title: 'Cake for the mothers',
+      caption: 'The new Mother’s Home opens — cake, sweets and blessings, '
+          'shared on the steps.',
+      category: GalleryCategory.celebrations,
+      aspectRatio: _landscape,
+    ),
+    GalleryPhoto(
+      path: '$_img/896741951_1473908438170780_1512415615489583963_n.jpeg',
+      title: 'Lamps at dusk',
+      caption: 'Girls of the children’s home light diyas along the garden path.',
+      category: GalleryCategory.celebrations,
+      aspectRatio: _landscape,
+      alignment: Alignment(0.3, 0),
+    ),
+    GalleryPhoto(
+      path: '$_img/873215059_1640354534215932_6678780117349374263_n.jpeg',
+      title: 'A dance of welcome',
+      caption: 'Girls from the home dance in Kerala sarees for our guests.',
+      category: GalleryCategory.celebrations,
+      aspectRatio: _landscape,
+    ),
+    GalleryPhoto(
+      path: '$_img/928326464_1019756250444580_2048790909122116697_n.jpeg',
+      title: 'The people behind the care',
+      caption: 'Staff and volunteers of Gandhibhavan, together in the main hall.',
+      category: GalleryCategory.team,
+      aspectRatio: _landscape,
+    ),
+    GalleryPhoto(
+      path: heroImageUrl,
+      title: 'Our home',
+      caption: 'Gandhibhavan, Pathanapuram — home to more than a thousand lives.',
+      category: GalleryCategory.campus,
+      aspectRatio: 1280 / 852,
+    ),
+
+    // ---- celebrations
+    GalleryPhoto(
+      path: '$_img/911422663_1698775508509406_2538926903324470682_n.jpeg',
+      title: 'Cutting the cake',
+      caption: 'Mothers, staff and guests share the cake at the Mother’s Home '
+          'opening.',
+      category: GalleryCategory.celebrations,
+      aspectRatio: _landscape,
     ),
     GalleryPhoto(
       path: '$_img/927123597_1455090409461702_1649231354897239625_n.jpeg',
@@ -54,38 +103,10 @@ class CareRepository {
       aspectRatio: _portrait,
     ),
     GalleryPhoto(
-      path: heroImageUrl,
-      title: 'Our home',
-      caption: 'Gandhibhavan, Pathanapuram — home to more than a thousand lives.',
-      category: GalleryCategory.campus,
-      aspectRatio: 1280 / 852,
-    ),
-    GalleryPhoto(
-      path: _gathering,
-      title: 'One big family',
-      caption: 'Residents, staff and volunteers gather in the courtyard.',
-      category: GalleryCategory.dailyLife,
-      aspectRatio: 1.5,
-    ),
-    GalleryPhoto(
-      path: _team,
-      title: 'Our care team',
-      caption: 'Nurses, caregivers and volunteers who keep the house running.',
-      category: GalleryCategory.team,
-      aspectRatio: _landscape,
-    ),
-    GalleryPhoto(
       path: '$_img/926563239_1445583413869030_4721976593848758497_n.jpeg',
       title: 'Lamps in hand',
       caption: 'An evening of light, music and prayer.',
       category: GalleryCategory.celebrations,
-      aspectRatio: _landscape,
-    ),
-    GalleryPhoto(
-      path: _careRoom,
-      title: 'Morning rounds',
-      caption: 'Caregivers check in with every resident in the women’s wing.',
-      category: GalleryCategory.care,
       aspectRatio: _landscape,
     ),
     GalleryPhoto(
@@ -94,20 +115,6 @@ class CareRepository {
       caption: 'Two friends and their lamps.',
       category: GalleryCategory.celebrations,
       aspectRatio: _portrait,
-    ),
-    GalleryPhoto(
-      path: _courtyard,
-      title: 'In the courtyard',
-      caption: 'Fresh air and company for residents who use wheelchairs.',
-      category: GalleryCategory.dailyLife,
-      aspectRatio: 1.5,
-    ),
-    GalleryPhoto(
-      path: _ward,
-      title: 'Together in the ward',
-      caption: 'Staff spend time with residents after morning care.',
-      category: GalleryCategory.care,
-      aspectRatio: _landscape,
     ),
     GalleryPhoto(
       path: '$_img/924512060_1416198450305741_6952080022036307231_n.jpeg',
@@ -123,12 +130,162 @@ class CareRepository {
       category: GalleryCategory.celebrations,
       aspectRatio: _landscape,
     ),
+
+    // ---- events & guests
+    GalleryPhoto(
+      path: '$_img/906076982_1874075757080206_4233802710198622164_n.jpeg',
+      title: 'A warm embrace',
+      caption: 'Old friends meet again at the gate on inauguration day.',
+      category: GalleryCategory.events,
+      aspectRatio: 1432 / 1600,
+      alignment: Alignment(0, -0.4),
+    ),
+    GalleryPhoto(
+      path: '$_img/920640393_1185986760631126_8745726173901038589_n.jpeg',
+      title: 'Honoured with a ponnada',
+      caption: 'One of our mothers is wrapped in a ponnada — a shawl of honour.',
+      category: GalleryCategory.events,
+      aspectRatio: _landscape,
+    ),
+    GalleryPhoto(
+      path: '$_img/921189092_1483646327045246_5232907579738265090_n.jpeg',
+      title: 'A moment of honour',
+      caption: 'Applause in the main hall as the ponnada is presented.',
+      category: GalleryCategory.events,
+      aspectRatio: _landscape,
+    ),
+    GalleryPhoto(
+      path: '$_img/924056648_2424604098277656_7969863544195121489_n.jpeg',
+      title: 'A portrait, with love',
+      caption: 'A hand-drawn portrait, given as a gift of thanks.',
+      category: GalleryCategory.events,
+      aspectRatio: _landscape,
+    ),
+    GalleryPhoto(
+      path: '$_img/913914301_1136554589258042_2696275047208440296_n.jpeg',
+      title: 'A special release',
+      caption: 'Guests and the Gandhibhavan family mark a new release together.',
+      category: GalleryCategory.events,
+      aspectRatio: _landscape,
+    ),
+    GalleryPhoto(
+      path: '$_img/903908675_2875710276130350_9021254328338451374_n.jpeg',
+      title: 'Students around the lamp',
+      caption: 'A visiting school group gathers by the nilavilakku in the main '
+          'hall.',
+      category: GalleryCategory.events,
+      aspectRatio: _landscape,
+    ),
+    GalleryPhoto(
+      path: '$_img/933449402_1220424757075337_5888073184935459141_n.jpeg',
+      title: 'Old age, in the shade of care',
+      caption: '“Karuthal Thanalil Vardhakyam” — a talk on caring for the '
+          'elderly at Agora ’26.',
+      category: GalleryCategory.events,
+      aspectRatio: 1280 / 696,
+    ),
+    GalleryPhoto(
+      path: '$_img/936183836_2103675670337670_7985547526971591454_n.jpeg',
+      title: 'Recognised at Agora ’26',
+      caption: 'Receiving a memento on stage after the talk.',
+      category: GalleryCategory.events,
+      aspectRatio: 1078 / 1280,
+    ),
+
+    // ---- daily life
+    GalleryPhoto(
+      path: _gathering,
+      title: 'One big family',
+      caption: 'Residents, staff and volunteers gather in the courtyard.',
+      category: GalleryCategory.dailyLife,
+      aspectRatio: 1.5,
+    ),
+    GalleryPhoto(
+      path: '$_img/915716994_1835588774441318_80826994280698923_n.jpeg',
+      title: 'A busy morning',
+      caption: 'Staff, students and visitors along the main walkway.',
+      category: GalleryCategory.dailyLife,
+      aspectRatio: _landscape,
+    ),
+    GalleryPhoto(
+      path: _courtyard,
+      title: 'In the courtyard',
+      caption: 'Fresh air and company for residents who use wheelchairs.',
+      category: GalleryCategory.dailyLife,
+      aspectRatio: 1.5,
+    ),
+
+    // ---- care & team
+    GalleryPhoto(
+      path: _careRoom,
+      title: 'Morning rounds',
+      caption: 'Caregivers check in with every resident in the women’s wing.',
+      category: GalleryCategory.care,
+      aspectRatio: _landscape,
+    ),
+    GalleryPhoto(
+      path: _ward,
+      title: 'Together in the ward',
+      caption: 'Staff spend time with residents after morning care.',
+      category: GalleryCategory.care,
+      aspectRatio: _landscape,
+    ),
     GalleryPhoto(
       path: '$_img/929595712_1468773154606387_6749584059325328212_n.jpeg',
       title: 'Daily care',
       caption: 'Medicines, meals and a kind word — every day.',
       category: GalleryCategory.care,
       aspectRatio: _landscape,
+    ),
+    GalleryPhoto(
+      path: _team,
+      title: 'Our care team',
+      caption: 'Nurses, caregivers and volunteers who keep the house running.',
+      category: GalleryCategory.team,
+      aspectRatio: _landscape,
+    ),
+
+    // ---- in the news
+    GalleryPhoto(
+      path: '$_img/924625605_1172304551801431_1266517986343675494_n.jpeg',
+      title: '“Kerala can show the way in caring”',
+      caption: 'Report on the inauguration of the new building at Gandhibhavan.',
+      category: GalleryCategory.news,
+      aspectRatio: 1406 / 1600,
+      credit: 'Mathrubhumi',
+    ),
+    GalleryPhoto(
+      path: '$_img/923788718_2159096608056687_2198826160123498112_n.jpeg',
+      title: 'A light moment at the opening',
+      caption: 'Front-row smiles at the inauguration of the new building.',
+      category: GalleryCategory.news,
+      aspectRatio: 1406 / 1107,
+      credit: 'Mathrubhumi',
+    ),
+    GalleryPhoto(
+      path: '$_img/929646755_1455393369410496_5022205953477816967_n.jpeg',
+      title: 'A full page on the new building',
+      caption: 'And a promised school building for children with disabilities.',
+      category: GalleryCategory.news,
+      aspectRatio: 828 / 1281,
+      credit: 'Kalapremi',
+    ),
+    GalleryPhoto(
+      path: '$_img/933241363_1705481434485902_7524283458508354378_n.jpeg',
+      title: 'On the cover of Snehrajyam',
+      caption: 'Our own monthly magazine, on the opening of the new home.',
+      category: GalleryCategory.news,
+      aspectRatio: 1152 / 1653,
+      credit: 'Gandhibhavan Snehrajyam',
+    ),
+    GalleryPhoto(
+      path: '$_img/903973470_1680248776781725_4445988233308926625_n.jpeg',
+      title: 'Birthday wishes',
+      caption: 'A greeting from the Gandhibhavan family, shared on our pages '
+          '(15 November 2026).',
+      category: GalleryCategory.news,
+      aspectRatio: 1667 / 2048,
+      credit: 'Gandhibhavan',
     ),
   ];
 

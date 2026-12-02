@@ -1061,10 +1061,12 @@ class HouseUpdate {
 
 enum GalleryCategory {
   celebrations('Celebrations', Icons.celebration_outlined),
+  events('Events & guests', Icons.emoji_events_outlined),
   dailyLife('Daily life', Icons.wb_sunny_outlined),
   care('Care', Icons.volunteer_activism_outlined),
   team('Our team', Icons.diversity_3_outlined),
-  campus('Campus', Icons.apartment_rounded);
+  campus('Campus', Icons.apartment_rounded),
+  news('In the news', Icons.newspaper_rounded);
 
   const GalleryCategory(this.label, this.icon);
 
@@ -1081,7 +1083,14 @@ class GalleryPhoto {
     required this.category,
     required this.aspectRatio,
     this.alignment = Alignment.center,
+    this.credit = '',
   });
+
+  /// Newspaper or magazine the clipping is from ("Mathrubhumi").
+  final String credit;
+
+  /// A press clipping or poster: shown whole, like paper, not cropped.
+  bool get isPaper => category == GalleryCategory.news;
 
   final String path;
   final String title;

@@ -44,8 +44,8 @@ class RoomsApi {
           .from('rooms')
           .select()
           .order('floor', nullsFirst: false)
-          .order('block')
-          .order('name');
+          .order('block', ascending: true)
+          .order('name', ascending: true);
       return [for (final r in rows) Room.fromRow(r)];
     } catch (e) {
       _fail(e, 'Couldn’t load the rooms.');

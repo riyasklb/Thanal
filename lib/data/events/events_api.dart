@@ -88,7 +88,8 @@ class EventsApi {
           .from('house_events')
           .select('*, event_tasks(*)')
           .gte('starts_at', from.toUtc().toIso8601String())
-          .order('starts_at');
+          // Note: in supabase-dart `order` is newest-first unless told.
+          .order('starts_at', ascending: true);
       return [for (final r in (rows as List).cast<Map<String, dynamic>>()) _event(r)];
     } catch (e) {
       _fail(e, 'Couldn’t load events.');

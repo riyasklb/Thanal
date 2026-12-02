@@ -12,6 +12,7 @@ import '../../data/events/house_event.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
 import '../shared/by_line.dart' show WhoAvatar;
+import 'event_parts.dart';
 
 /// Plan a new event (optionally from a template, on a given day) or change
 /// one. Returns the event id when saved.
@@ -165,26 +166,17 @@ class _EventFormScreenState extends State<EventFormScreen> {
 
   Future<void> _pickInCharge() async {
     final team = AppScope.read(context).team;
-    final people = team.people.values.where((w) => w.active).toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
+    final people = PersonPickList.sorted(team.people.values, team.isMe);
     final picked = await showAppSheet<String>(
       context,
       title: 'Who is in charge?',
-      subtitle: 'They can change the event and its checklist.',
-      builder: (sheet) => Column(
-        children: [
-          for (final w in people)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: WhoAvatar(who: w, size: 40),
-              title: Text(team.isMe(w.userId) ? '${w.name} (you)' : w.name),
-              subtitle: Text(w.role.label),
-              trailing: w.userId == _inCharge
-                  ? const Icon(Icons.check_rounded, color: AppColors.forest)
-                  : null,
-              onTap: () => Navigator.pop(sheet, w.userId),
-            ),
-        ],
+      subtitle: 'They can change the event and its checklist, and get a '
+          'notification when you save.',
+      builder: (sheet) => PersonPickList(
+        people: people,
+        selected: _inCharge,
+        isMe: team.isMe,
+        onPick: (id) => Navigator.pop(sheet, id),
       ),
     );
     if (picked != null) setState(() => _inCharge = picked);

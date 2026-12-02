@@ -247,7 +247,7 @@ class AuthApi {
 
   Future<List<Account>> list() async {
     try {
-      final rows = await _db.from('logins').select().order('display_name');
+      final rows = await _db.from('logins').select().order('display_name', ascending: true);
       return [for (final r in rows) _account(r)];
     } catch (e) {
       _fail(e, 'Couldn’t load the logins.');

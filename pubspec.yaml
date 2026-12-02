@@ -31,6 +31,8 @@ dependencies:
   connectivity_plus: ^7.3.2
   pdf: ^3.13.1
   printing: ^5.15.1
+  # 22.x: 23.x needs compileSdk 37 + Android Gradle plugin 9.1.1 (we're on 36 / 9.0.1).
+  flutter_local_notifications: ^22.3.3
 
 dev_dependencies:
   # TEMP: screenshot verification

@@ -347,7 +347,7 @@ class ResidentsApi {
       final rows = _rows(await _db
           .from('residents')
           .select(_select)
-          .order('full_name'));
+          .order('full_name', ascending: true));
       final links = await _links(rows);
       return [for (final r in rows) _resident(r, links)];
     } catch (e) {

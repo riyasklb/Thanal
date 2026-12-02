@@ -186,7 +186,7 @@ class StaffApi {
 
   Future<List<Staff>> list() async {
     try {
-      final rows = await _db.from('staff').select().order('name');
+      final rows = await _db.from('staff').select().order('name', ascending: true);
       final links = await _links(
           rows.map((r) => r['photo_path']).whereType<String>());
       return [for (final r in rows) _staff(r, links[r['photo_path']])];

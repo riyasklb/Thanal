@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Color;
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../widgets/toast.dart';
@@ -33,7 +36,9 @@ class PushTap {
 /// 3. [detach] (before sign-out) gives the device back, so the next person
 ///    on a shared tablet doesn't get the last person's alerts.
 /// 4. Messages are sent by the `send-push` Edge Function. When Thanal is
-///    closed Android shows them; when it is open they appear as a toast.
+///    closed Android shows them. When it is open, Android does NOT put them
+///    in the notification panel by itself — so Thanal shows a toast *and*
+///    posts a quiet copy to the panel ([_local]), so nothing is missed.
 class PushService {
   PushService._();
   static final instance = PushService._();
@@ -67,6 +72,93 @@ class PushService {
 
   SupabaseClient get _db => Supabase.instance.client;
 
+  /// Posts notifications to the panel ourselves (while Thanal is open).
+  final _local = FlutterLocalNotificationsPlugin();
+  bool _localReady = false;
+
+  /// Copies of messages that arrived while Thanal was open: they go in the
+  /// panel without a second sound or banner (the toast already showed).
+  static const _quietChannel = AndroidNotificationChannel(
+    'thanal_inbox',
+    'Alerts seen in the app',
+    description: 'Alerts that arrived while Thanal was open, kept in the '
+        'notification panel',
+    importance: Importance.low,
+  );
+
+  Future<void> _initLocal() async {
+    try {
+      await _local.initialize(
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings('@drawable/ic_stat_thanal'),
+        ),
+        onDidReceiveNotificationResponse: (r) {
+          final tap = _fromPayload(r.payload);
+          if (tap != null) opened.value = tap;
+        },
+      );
+      await _local
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(_quietChannel);
+      _localReady = true;
+      // Thanal was closed and opened from one of these copies.
+      final launch = await _local.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp ?? false) {
+        final tap = _fromPayload(launch!.notificationResponse?.payload);
+        if (tap != null) opened.value = tap;
+      }
+    } catch (e) {
+      debugPrint('Push: panel notifications unavailable: $e');
+    }
+  }
+
+  static PushTap? _fromPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return null;
+    try {
+      final m = jsonDecode(payload) as Map<String, dynamic>;
+      final kind = m['kind'];
+      return kind is String ? PushTap(kind, m['id'] as String?) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Puts a message that arrived while Thanal was open into the panel.
+  Future<void> _toPanel(RemoteMessage m) async {
+    final n = m.notification;
+    if (!_localReady || n == null) return;
+    // Same subject → same id, so a repeat replaces instead of stacking.
+    final key = [m.data['kind'], m.data['id'], m.data['task']]
+        .whereType<String>()
+        .join('-');
+    try {
+      await _local.show(
+        id: (key.isEmpty ? (m.messageId ?? n.title ?? '') : key).hashCode &
+            0x7fffffff,
+        title: n.title,
+        body: n.body,
+        payload: jsonEncode({'kind': m.data['kind'], 'id': m.data['id']}),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _quietChannel.id,
+            _quietChannel.name,
+            channelDescription: _quietChannel.description,
+            importance: Importance.low,
+            priority: Priority.low,
+            color: const Color(0xFF1E3D34),
+            icon: '@drawable/ic_stat_thanal',
+            styleInformation: BigTextStyleInformation(n.body ?? ''),
+            when: (m.sentTime ?? DateTime.now()).millisecondsSinceEpoch,
+            showWhen: true,
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Push: could not post to the panel: $e');
+    }
+  }
+
   /// Starts Firebase. Android only for now (iPhones need an Apple push key).
   Future<void> init() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
@@ -74,6 +166,7 @@ class PushService {
       await Firebase.initializeApp(); // reads android/app/google-services.json
       _ready = true;
       status.value = 'Firebase started';
+      await _initLocal();
     } catch (e) {
       _fail('Firebase did not start', e);
     }
@@ -173,6 +266,7 @@ class PushService {
     final n = m.notification;
     if (n == null) return;
     final tap = PushTap.from(m);
+    unawaited(_toPanel(m));
     showToast(
       n.body ?? '',
       title: n.title,

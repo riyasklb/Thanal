@@ -11,6 +11,7 @@ import '../../core/widgets/side_nav.dart';
 import '../../data/auth/app_role.dart';
 import '../../state/app_scope.dart';
 import '../donors/donors_screen.dart';
+import '../events/events_screen.dart';
 import '../overview/overview_screen.dart';
 import '../../data/care/care_models.dart' show handoverEnabled;
 import '../care/care_today_screen.dart';
@@ -106,6 +107,10 @@ class _AppShellState extends State<AppShell> {
         CareTodayScreen.open(_pushContext);
       case 'request':
         TeamScreen.open(_pushContext, requests: true);
+      case 'event':
+        // Given a checklist item, or put in charge of an event.
+        AppScope.read(context).events.load();
+        EventsScreen.open(_pushContext, eventId: tap.id);
     }
   }
 

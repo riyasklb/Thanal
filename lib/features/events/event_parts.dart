@@ -5,7 +5,9 @@ import '../../core/theme/app_typography.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/auth/app_role.dart';
 import '../../data/events/house_event.dart';
+import '../../data/team/team.dart';
 import '../../state/app_scope.dart';
+import '../shared/by_line.dart' show WhoAvatar;
 
 // ------------------------------------------------------------ Who may
 
@@ -183,6 +185,154 @@ class WhenPill extends StatelessWidget {
       child: Text(label,
           style: TextStyle(
               fontSize: 11.5, fontWeight: FontWeight.w800, color: fg)),
+    );
+  }
+}
+
+// ------------------------------------------------------------ Who picker
+
+/// A clear list of people to choose from: photo, name and role, "you"
+/// marked, and — when two people share a name — their full name too, so
+/// three "Riyas" never look the same.
+class PersonPickList extends StatelessWidget {
+  const PersonPickList({
+    super.key,
+    required this.people,
+    required this.selected,
+    required this.onPick,
+    required this.isMe,
+    this.noneLabel,
+  });
+
+  final List<Who> people;
+  final String? selected;
+  final ValueChanged<String?> onPick;
+  final bool Function(String userId) isMe;
+
+  /// Show a "nobody" row with this label (e.g. "No one yet").
+  final String? noneLabel;
+
+  /// Me first, then by name.
+  static List<Who> sorted(Iterable<Who> people, bool Function(String) isMe) =>
+      people.where((w) => w.active).toList()
+        ..sort((a, b) {
+          if (isMe(a.userId) != isMe(b.userId)) return isMe(a.userId) ? -1 : 1;
+          final n = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return n != 0 ? n : a.fullName.compareTo(b.fullName);
+        });
+
+  @override
+  Widget build(BuildContext context) {
+    final names = <String, int>{};
+    for (final w in people) {
+      names[w.name.toLowerCase()] = (names[w.name.toLowerCase()] ?? 0) + 1;
+    }
+    return Column(
+      children: [
+        if (noneLabel != null)
+          _PersonRow(
+            leading: Container(
+              width: 40,
+              height: 40,
+              decoration: const BoxDecoration(
+                  color: AppColors.neutralSoft, shape: BoxShape.circle),
+              child: const Icon(Icons.person_off_outlined,
+                  size: 20, color: AppColors.textSecondary),
+            ),
+            title: noneLabel!,
+            subtitle: 'Anyone can pick it up',
+            selected: selected == null,
+            onTap: () => onPick(null),
+          ),
+        for (final w in people)
+          _PersonRow(
+            leading: WhoAvatar(who: w, size: 40),
+            title: isMe(w.userId) ? '${w.name} (you)' : w.name,
+            subtitle: [
+              w.role.label,
+              // Same name as someone else: show the full name to tell apart.
+              if ((names[w.name.toLowerCase()] ?? 0) > 1 &&
+                  w.fullName.trim().toLowerCase() != w.name.toLowerCase())
+                w.fullName,
+            ].join(' · '),
+            selected: selected == w.userId,
+            onTap: () => onPick(w.userId),
+          ),
+      ],
+    );
+  }
+}
+
+class _PersonRow extends StatelessWidget {
+  const _PersonRow({
+    required this.leading,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Widget leading;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: '$title, $subtitle',
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.successSoft : AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                  color: selected ? AppColors.success : AppColors.hairline,
+                  width: selected ? 1.5 : 1),
+            ),
+            child: Row(
+              children: [
+                leading,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleSmall),
+                      Text(subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodySmall),
+                    ],
+                  ),
+                ),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 160),
+                  child: selected
+                      ? const Icon(Icons.check_circle_rounded,
+                          key: ValueKey('on'), color: AppColors.success)
+                      : const Icon(Icons.radio_button_unchecked_rounded,
+                          key: ValueKey('off'), color: AppColors.hairline),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

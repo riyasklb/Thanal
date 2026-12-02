@@ -63,7 +63,7 @@ class CareApi {
           .from('med_doses')
           .select('*, $_reg')
           .gte('day', _day(from))
-          .order('at');
+          .order('at', ascending: true);
       return [
         for (final r in rows)
           DoseRecord(
@@ -235,7 +235,7 @@ class CareApi {
           .from('care_appointments')
           .select('*, $_reg')
           .or('status.eq.planned,and(at.gte.${from.toUtc().toIso8601String()},at.lte.${to.toUtc().toIso8601String()})')
-          .order('at');
+          .order('at', ascending: true);
       return [for (final r in rows) _appointment(r)];
     } catch (e) {
       _fail(e, 'Couldn’t load appointments.');

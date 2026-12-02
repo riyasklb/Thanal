@@ -9,6 +9,7 @@ import '../../data/events/house_event.dart';
 import '../../state/app_scope.dart';
 import '../shared/by_line.dart' show WhoAvatar;
 import '../shared/page_header.dart';
+import 'event_calendar.dart';
 import 'event_detail.dart';
 import 'event_form.dart';
 import 'event_parts.dart';
@@ -35,6 +36,18 @@ class _EventsScreenState extends State<EventsScreen> {
   bool _past = false;
   late String? _selected = widget.initial;
   bool _split = false;
+
+  /// The month shown in the calendar.
+  DateTime _month = DateTime.now();
+
+  /// Calendar tap: open that day's event (the first, if there are more).
+  void _openDay(DateTime day) {
+    final list = AppScope.read(context).events.on(day);
+    if (list.isEmpty) return;
+    final e = list.first;
+    setState(() => _past = e.isPast(DateTime.now()) || e.status == EventStatus.cancelled);
+    _open(e.id);
+  }
 
   void _open(String id) {
     if (_split) {
@@ -103,15 +116,23 @@ class _EventsScreenState extends State<EventsScreen> {
       }
     }
 
+    // Calendar weeks run Monday to Sunday.
+    final sunday = today.add(Duration(days: 7 - today.weekday));
+    final nextSunday = sunday.add(const Duration(days: 7));
     String group(DateTime d) {
       final diff = d.difference(today).inDays;
+      final sameMonth = d.year == now.year && d.month == now.month;
       if (!_past) {
         if (diff <= 0) return 'Today';
         if (diff == 1) return 'Tomorrow';
-        if (diff < 7) return 'This week';
+        if (!d.isAfter(sunday)) return 'This week';
+        if (!d.isAfter(nextSunday)) return 'Next week';
+        if (sameMonth) return 'Later in ${_monthName(d)}';
+      } else {
+        if (diff == 0) return 'Earlier today';
+        if (diff == -1) return 'Yesterday';
+        if (sameMonth) return 'Earlier this month';
       }
-      final sameMonth = d.year == now.year && d.month == now.month;
-      if (sameMonth) return _past ? 'This month' : 'Later this month';
       return _monthName(d);
     }
 
@@ -163,6 +184,17 @@ class _EventsScreenState extends State<EventsScreen> {
                 }),
               ),
             ),
+            if (!_past && store.loaded)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, 8, AppSpacing.gutter, 0),
+                child: EventCalendar(
+                  month: _month,
+                  events: store.events,
+                  selectedDay: _split ? store.byId(_selected)?.day : null,
+                  onMonth: (m) => setState(() => _month = m),
+                  onDay: _openDay,
+                ),
+              ),
             if (!_past && mine.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, 8, AppSpacing.gutter, 0),
@@ -176,7 +208,22 @@ class _EventsScreenState extends State<EventsScreen> {
             for (final g in grouped.entries) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, 22, AppSpacing.gutter, 10),
-                child: Text(g.key.toUpperCase(), style: text.labelSmall),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                          color: AppColors.gold, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(g.key.toUpperCase(), style: text.labelSmall),
+                    const SizedBox(width: 8),
+                    Expanded(child: Container(height: 1, color: AppColors.hairline)),
+                    const SizedBox(width: 8),
+                    Text('${g.value.length}', style: text.labelSmall),
+                  ],
+                ),
               ),
               for (final w in g.value)
                 Padding(

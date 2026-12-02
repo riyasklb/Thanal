@@ -5,6 +5,8 @@ import '../../data/care/care_models.dart';
 import '../../data/models.dart';
 import '../../state/app_scope.dart';
 import '../care/care_sheets.dart';
+import '../events/event_parts.dart' show eventDateLine;
+import '../events/events_screen.dart';
 import '../donors/donors_screen.dart';
 import '../medication/medication_round_screen.dart';
 import '../residents/resident_profile_screen.dart';
@@ -23,7 +25,7 @@ String _clock(DateTime t) => Formatters.timeOfDay(t.hour, t.minute);
 List<AttentionItem> shiftNotices(AppState app, DateTime now) {
   final role = app.auth.role;
   final today = _day(now);
-  final out = <AttentionItem>[..._requests(app)];
+  final out = <AttentionItem>[..._requests(app), ..._events(app, now)];
 
   if (role.seesCare) {
     out
@@ -80,6 +82,63 @@ List<AttentionItem> _requests(AppState app) {
         open: open,
       ),
   ];
+}
+
+// ---------------------------------------------------------------- events
+
+/// Checklist items given to me, and events I'm in charge of that aren't
+/// ready yet. Due now when the event is today or tomorrow; coming up when
+/// it is within the week. Further out stays in Events, not here.
+List<AttentionItem> _events(AppState app, DateTime now) {
+  final me = app.team.myId;
+  if (me == null) return const [];
+  final today = _day(now);
+  int daysTo(DateTime d) => _day(d).difference(today).inDays;
+  String when(int d) => switch (d) {
+        <= 0 => 'Event today',
+        1 => 'Event tomorrow',
+        _ => 'In $d days',
+      };
+  Urgency? urgency(int d) => d <= 1
+      ? Urgency.today
+      : d <= 7
+          ? Urgency.upcoming
+          : null;
+
+  final out = <AttentionItem>[];
+  for (final (e, t) in app.events.myTasks(me, now)) {
+    final d = daysTo(e.startsAt);
+    final u = urgency(d);
+    if (u == null) continue;
+    out.add(AttentionItem(
+      title: t.title,
+      detail: 'Your task for ${e.title} · ${eventDateLine(e)}',
+      urgency: u,
+      icon: Icons.checklist_rounded,
+      when: when(d),
+      actionLabel: 'Open',
+      open: (c) => EventsScreen.open(c, eventId: e.id),
+    ));
+  }
+  for (final e in app.events.upcoming(now)) {
+    if (e.inCharge != me || e.tasks.isEmpty) continue;
+    final left = e.tasks.where((t) => !t.done).length;
+    if (left == 0) continue;
+    final d = daysTo(e.startsAt);
+    final u = urgency(d);
+    if (u == null) continue;
+    final ready = e.tasks.length - left;
+    out.add(AttentionItem(
+      title: 'You’re in charge · ${e.title}',
+      detail: '$ready of ${e.tasks.length} ready · ${eventDateLine(e)}',
+      urgency: u,
+      icon: e.kind.icon,
+      when: when(d),
+      actionLabel: 'Check',
+      open: (c) => EventsScreen.open(c, eventId: e.id),
+    ));
+  }
+  return out;
 }
 
 extension on String {

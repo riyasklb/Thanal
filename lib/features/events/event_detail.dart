@@ -179,7 +179,13 @@ class EventDetail extends StatelessWidget {
               if (e.notes.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 _Box(children: [
-                  Text(e.notes, style: text.bodyMedium?.copyWith(color: AppColors.charcoal, height: 1.5)),
+                  Row(children: [
+                    const Icon(Icons.sticky_note_2_outlined, size: 18, color: AppColors.goldDeep),
+                    const SizedBox(width: 8),
+                    Text('Notes', style: text.labelLarge?.copyWith(color: AppColors.goldDeep)),
+                  ]),
+                  const SizedBox(height: 8),
+                  Text(e.notes.trim(), style: text.bodyMedium?.copyWith(color: AppColors.charcoal, height: 1.5)),
                 ]),
               ],
               const SizedBox(height: 22),
@@ -317,82 +323,129 @@ class _TaskRow extends StatelessWidget {
 }
 
 /// Add a checklist item, or change / give / remove one.
-Future<void> _taskSheet(BuildContext context, HouseEvent e, {EventTask? task}) async {
-  final app = AppScope.read(context);
-  final title = TextEditingController(text: task?.title ?? '');
-  String? assignee = task?.assignee;
-  final people = app.team.people.values.where((w) => w.active).toList()
-    ..sort((a, b) => a.name.compareTo(b.name));
-  await showAppSheet<void>(
-    context,
-    title: task == null ? 'Add to the checklist' : 'Checklist item',
-    builder: (sheet) => StatefulBuilder(
-      builder: (sheet, setSheet) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: title,
-            autofocus: task == null,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-                labelText: 'What needs doing', hintText: 'e.g. Order the cake'),
-          ),
-          const SizedBox(height: 14),
-          Text('WHO WILL DO IT', style: Theme.of(sheet).textTheme.labelSmall),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+Future<void> _taskSheet(BuildContext context, HouseEvent e, {EventTask? task}) =>
+    showAppSheet<void>(
+      context,
+      title: task == null ? 'Add to the checklist' : 'Checklist item',
+      builder: (_) => _TaskSheet(event: e, task: task),
+    );
+
+/// Owns its text box, so it lives exactly as long as the sheet — closing the
+/// sheet no longer uses a text box that was already thrown away (that was
+/// the error that showed up "sometimes").
+class _TaskSheet extends StatefulWidget {
+  const _TaskSheet({required this.event, this.task});
+  final HouseEvent event;
+  final EventTask? task;
+
+  @override
+  State<_TaskSheet> createState() => _TaskSheetState();
+}
+
+class _TaskSheetState extends State<_TaskSheet> {
+  late final _title = TextEditingController(text: widget.task?.title ?? '');
+  late String? _assignee = widget.task?.assignee;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final app = AppScope.read(context);
+    final title = _title.text.trim();
+    if (title.isEmpty) throw 'Write what needs doing.';
+    final task = widget.task;
+    final changedPerson = task?.assignee != _assignee;
+    if (task == null) {
+      await app.events.addTask(widget.event, title, assignee: _assignee);
+    } else {
+      await app.events.updateTask(task, title: title, assignee: _assignee);
+    }
+    if (!mounted) return;
+    Navigator.pop(context);
+    final who = app.team.who(_assignee);
+    if (who != null && changedPerson && !app.team.isMe(who.userId)) {
+      showToast('${who.name} will get a notification.',
+          title: task == null ? 'Added to the checklist' : 'Saved');
+    } else {
+      showToast(task == null ? 'Added to the checklist' : 'Saved');
+    }
+  }
+
+  Future<void> _remove() async {
+    final app = AppScope.read(context);
+    final task = widget.task!;
+    Navigator.pop(context);
+    try {
+      await app.events.removeTask(task);
+      showToast('“${task.title}” removed', tone: ToastTone.info);
+    } catch (err) {
+      showToast('$err', title: 'Couldn’t remove it', tone: ToastTone.error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final text = Theme.of(context).textTheme;
+    final people =
+        PersonPickList.sorted(app.team.people.values, app.team.isMe);
+    final who = app.team.who(_assignee);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _title,
+          autofocus: widget.task == null,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+              labelText: 'What needs doing', hintText: 'e.g. Order the cake'),
+        ),
+        const SizedBox(height: 18),
+        Text('WHO WILL DO IT', style: text.labelSmall),
+        const SizedBox(height: 8),
+        PersonPickList(
+          people: people,
+          selected: _assignee,
+          isMe: app.team.isMe,
+          noneLabel: 'No one yet',
+          onPick: (id) => setState(() => _assignee = id),
+        ),
+        if (who != null && !app.team.isMe(who.userId)) ...[
+          const SizedBox(height: 4),
+          Row(
             children: [
-              ChoiceChip(
-                label: const Text('No one yet'),
-                selected: assignee == null,
-                onSelected: (_) => setSheet(() => assignee = null),
+              const Icon(Icons.notifications_active_outlined,
+                  size: 16, color: AppColors.goldDeep),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                    '${who.name} will get a notification on their phone or tablet.',
+                    style: text.bodySmall),
               ),
-              for (final w in people)
-                ChoiceChip(
-                  avatar: WhoAvatar(who: w, size: 22),
-                  label: Text(app.team.isMe(w.userId) ? 'Me' : w.name),
-                  selected: assignee == w.userId,
-                  onSelected: (_) => setSheet(() => assignee = w.userId),
-                ),
             ],
           ),
-          const SizedBox(height: 20),
-          AsyncButton(
-            label: task == null ? 'Add' : 'Save',
-            icon: Icons.check_rounded,
-            onPressed: () async {
-              if (title.text.trim().isEmpty) throw 'Write what needs doing.';
-              if (task == null) {
-                await app.events.addTask(e, title.text, assignee: assignee);
-              } else {
-                await app.events.updateTask(task, title: title.text, assignee: assignee);
-              }
-              if (sheet.mounted) Navigator.pop(sheet);
-            },
-          ),
-          if (task != null) ...[
-            const SizedBox(height: 6),
-            TextButton.icon(
-              onPressed: () async {
-                Navigator.pop(sheet);
-                try {
-                  await app.events.removeTask(task);
-                } catch (err) {
-                  showToast('$err', tone: ToastTone.error);
-                }
-              },
-              style: TextButton.styleFrom(foregroundColor: AppColors.attention),
-              icon: const Icon(Icons.delete_outline_rounded),
-              label: const Text('Remove from the checklist'),
-            ),
-          ],
         ],
-      ),
-    ),
-  );
-  title.dispose();
+        const SizedBox(height: 18),
+        AsyncButton(
+          label: widget.task == null ? 'Add' : 'Save',
+          icon: Icons.check_rounded,
+          onPressed: _save,
+        ),
+        if (widget.task != null) ...[
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: _remove,
+            style: TextButton.styleFrom(foregroundColor: AppColors.attention),
+            icon: const Icon(Icons.delete_outline_rounded),
+            label: const Text('Remove from the checklist'),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 // --------------------------------------------------------------- Status

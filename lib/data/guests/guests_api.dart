@@ -338,7 +338,7 @@ class GuestsApi {
   /// Empty for roles that can't see donor profiles (nurses).
   Future<List<Donor>> listDonors() async {
     try {
-      final rows = await _db.from('donors').select().order('name');
+      final rows = await _db.from('donors').select().order('name', ascending: true);
       return [for (final r in rows) _donor(r)];
     } catch (e) {
       _fail(e, 'Couldn’t load the donor profiles.');

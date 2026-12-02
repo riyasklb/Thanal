@@ -60,8 +60,18 @@ class EventsStore extends ChangeNotifier {
     return [
       for (final e in events)
         if (!e.isPast(n) && e.status != EventStatus.cancelled) e
-    ];
+    ]..sort((a, b) => a.startsAt.compareTo(b.startsAt));
   }
+
+  /// Every event (cancelled left out) on [day].
+  List<HouseEvent> on(DateTime day) => [
+        for (final e in events)
+          if (e.status != EventStatus.cancelled &&
+              e.day.year == day.year &&
+              e.day.month == day.month &&
+              e.day.day == day.day)
+            e
+      ]..sort((a, b) => a.startsAt.compareTo(b.startsAt));
 
   /// The next one for Home.
   HouseEvent? next([DateTime? now]) => upcoming(now).firstOrNull;
@@ -124,8 +134,20 @@ class EventsStore extends ChangeNotifier {
     await load();
   }
 
+  /// Ticks being saved right now — a second tap waits for the first.
+  final _ticking = <String>{};
+
   /// Ticks at once on screen, then saves; undoes the tick if saving fails.
   Future<void> setDone(EventTask t, bool done, {String? me}) async {
+    if (!_ticking.add(t.id)) return;
+    try {
+      await _setDone(t, done, me: me);
+    } finally {
+      _ticking.remove(t.id);
+    }
+  }
+
+  Future<void> _setDone(EventTask t, bool done, {String? me}) async {
     final before = events;
     events = [
       for (final e in events)

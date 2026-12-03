@@ -1,0 +1,20 @@
+{
+  // Thanal build tasks: Terminal → Run Task… and pick one.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Thanal: build UAT APK (testing)",
+      "type": "shell",
+      "command": "flutter build apk --release --dart-define-from-file=env/uat.json",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Thanal: build PROD APK (live)",
+      "type": "shell",
+      "command": "flutter build apk --release --dart-define-from-file=env/prod.json",
+      "group": "build",
+      "problemMatcher": []
+    }
+  ]
+}

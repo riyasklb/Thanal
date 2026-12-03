@@ -338,7 +338,14 @@ class _HomeContent extends StatelessWidget {
           _ => GalleryScreen.open(context),
         },
       )),
-      const SizedBox(height: 16),
+      const SizedBox(height: 32),
+      reveal(SerifSectionHeader(
+        title: 'Upcoming Events',
+        subtitle: _comingUp(app.events.upcoming().length),
+        actionLabel: 'View all',
+        onAction: () => EventsScreen.open(context),
+      )),
+      const SizedBox(height: 14),
       reveal(EventCard(
         event: app.events.next(),
         onTap: () {
@@ -389,3 +396,11 @@ class _HomeContent extends StatelessWidget {
     );
   }
 }
+
+/// "3 coming up" under the Upcoming Events title. None → no subtitle (the
+/// card itself already says "Nothing planned yet").
+String? _comingUp(int n) => switch (n) {
+      0 => null,
+      1 => '1 coming up',
+      _ => '$n coming up',
+    };

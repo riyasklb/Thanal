@@ -68,7 +68,7 @@ class EventCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('NEXT CELEBRATION',
+                    Text(_nextLabel(event.kind),
                         style: text.labelSmall?.copyWith(fontSize: 10)),
                     const SizedBox(height: 3),
                     Text(event.title,
@@ -158,3 +158,9 @@ class _Meta extends StatelessWidget {
     );
   }
 }
+
+/// "NEXT MEETING", "NEXT FESTIVAL"… — "NEXT EVENT" for anything else.
+String _nextLabel(EventType kind) => switch (kind) {
+      EventType.other => 'NEXT EVENT',
+      _ => 'NEXT ${kind.label.toUpperCase()}',
+    };

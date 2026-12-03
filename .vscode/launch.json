@@ -1,0 +1,28 @@
+{
+  // Thanal: "Thanal (switch)" follows the switch in
+  // lib/core/config/environment.dart. The other two force UAT or PROD
+  // whatever the switch says. Works the same on Android and iPad.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Thanal (switch in environment.dart)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart"
+    },
+    {
+      "name": "Thanal · UAT (testing)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "args": ["--dart-define-from-file=env/uat.json"]
+    },
+    {
+      "name": "Thanal · PROD (live)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "args": ["--dart-define-from-file=env/prod.json"]
+    }
+  ]
+}

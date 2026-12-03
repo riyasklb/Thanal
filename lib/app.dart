@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'core/config/supabase_config.dart';
 import 'core/layout/keyboard.dart';
 import 'package:flutter/services.dart';
 
@@ -29,7 +31,7 @@ class _ThanalAppState extends State<ThanalApp> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.overlayStyle,
       child: MaterialApp(
-        title: 'Thanal',
+        title: SupabaseConfig.isProd ? 'Thanal' : 'Thanal UAT',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         // Honour large text, but cap it so layouts stay composed.
@@ -40,11 +42,38 @@ class _ThanalAppState extends State<ThanalApp> {
             // Toasts float above every page, sheet and dialog; the offline
             // banner above those.
             child: KeyboardInset.watch(
-                context, OfflineBanner(child: ToastLayer(child: child!))),
+                context,
+                _EnvRibbon(
+                    child: OfflineBanner(child: ToastLayer(child: child!)))),
           ),
         ),
         home: const AuthGate(),
       ),
+    );
+  }
+}
+
+
+/// An orange "UAT" ribbon in the corner of every screen of the testing
+/// app, so nobody enters real residents into it by mistake. Not shown in
+/// the live (prod) app.
+class _EnvRibbon extends StatelessWidget {
+  const _EnvRibbon({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (SupabaseConfig.isProd) return child;
+    return Banner(
+      message: 'UAT',
+      location: BannerLocation.topEnd,
+      color: const Color(0xFFE07B1F),
+      textStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1.2),
+      child: child,
     );
   }
 }

@@ -13,6 +13,7 @@ import '../../data/staff/staff.dart';
 import '../../state/app_scope.dart';
 import 'staff_parts.dart';
 import 'staff_profile_screen.dart';
+import '../../core/widgets/when_picker.dart';
 
 /// Add a person to the staff, or edit their details.
 Future<void> showStaffForm(BuildContext context,
@@ -304,11 +305,11 @@ class _StaffFormState extends State<_StaffForm> {
           child: InkWell(
             borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: () async {
-              final d = await showDatePicker(
-                  context: context,
-                  initialDate: _joined ?? DateTime.now(),
-                  firstDate: DateTime(1980),
-                  lastDate: DateTime.now());
+              final d = await pickDate(context,
+                  initial: _joined ?? DateTime.now(),
+                  first: DateTime(1980),
+                  last: DateTime.now(),
+                  title: 'Joined on');
               if (d != null) setState(() => _joined = d);
             },
             child: Container(

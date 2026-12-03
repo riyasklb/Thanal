@@ -17,6 +17,7 @@ import '../shared/page_header.dart';
 import 'activity/activity_kinds.dart';
 import 'activity/activity_parts.dart';
 import 'activity/activity_pdf.dart';
+import '../../core/widgets/when_picker.dart';
 
 /// Who did what, when — every change made in Thanal, newest first. Super
 /// Admin only; nothing here can be edited or deleted.
@@ -110,12 +111,12 @@ class _ActivityScreenState extends State<ActivityScreen> {
   Future<void> _setPeriod(ActivityPeriod p) async {
     if (p == ActivityPeriod.day) {
       final now = DateTime.now();
-      final d = await showDatePicker(
-        context: context,
-        initialDate: _picked.isAfter(now) ? now : _picked,
-        firstDate: now.subtract(const Duration(days: 730)),
-        lastDate: now,
-        helpText: 'Show the activity of',
+      final d = await pickDate(
+        context,
+        initial: _picked.isAfter(now) ? now : _picked,
+        first: now.subtract(const Duration(days: 730)),
+        last: now,
+        title: 'Show the activity of',
       );
       if (d == null) return;
       _picked = d;

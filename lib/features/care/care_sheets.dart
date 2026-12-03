@@ -15,6 +15,7 @@ import '../../data/care/care_models.dart';
 import '../../data/models.dart';
 import '../rooms/room_chooser.dart';
 import '../../state/app_scope.dart';
+import '../../core/widgets/when_picker.dart';
 
 // ================================================================ shared
 
@@ -553,11 +554,12 @@ class _AppointmentFormState extends State<_AppointmentForm> {
 
   Future<void> _pickDay() async {
     final now = DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      initialDate: _day,
-      firstDate: now.subtract(const Duration(days: 30)),
-      lastDate: now.add(const Duration(days: 365)),
+    final d = await pickDate(
+      context,
+      initial: _day,
+      first: now.subtract(const Duration(days: 30)),
+      last: now.add(const Duration(days: 365)),
+      title: 'Which day?',
     );
     if (d != null) setState(() => _day = d);
   }
@@ -1128,17 +1130,14 @@ class _LeaveScreenState extends State<LeaveScreen> {
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      initialDate: _at,
-      firstDate: widget.resident.admittedOn,
-      lastDate: now,
+    final picked = await pickDateTime(
+      context,
+      initial: _at,
+      first: widget.resident.admittedOn,
+      last: now,
+      title: 'When did it happen?',
     );
-    if (d == null || !mounted) return;
-    final t = await showTimePicker(
-        context: context, initialTime: TimeOfDay.fromDateTime(_at));
-    setState(() => _at = DateTime(
-        d.year, d.month, d.day, t?.hour ?? _at.hour, t?.minute ?? _at.minute));
+    if (picked != null && mounted) setState(() => _at = picked);
   }
 
   @override

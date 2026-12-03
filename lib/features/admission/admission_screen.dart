@@ -23,6 +23,7 @@ import '../rooms/room_chooser.dart';
 import 'admission_success_screen.dart';
 import 'admission_widgets.dart';
 import '../shared/dob_input.dart';
+import '../../core/widgets/when_picker.dart';
 
 /// New admission — five short steps that follow how people actually arrive
 /// at Gandhibhavan: brought by police with no name, a child produced by the
@@ -1308,17 +1309,15 @@ class _ArrivedAtRow extends StatelessWidget {
   final ValueChanged<DateTime> onChanged;
 
   Future<void> _pick(BuildContext context) async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: at,
-      firstDate: DateTime.now().subtract(const Duration(days: 30)),
-      lastDate: DateTime.now(),
+    final now = DateTime.now();
+    final picked = await pickDateTime(
+      context,
+      initial: at,
+      first: now.subtract(const Duration(days: 30)),
+      last: now,
+      title: 'When did they arrive?',
     );
-    if (date == null || !context.mounted) return;
-    final time = await showTimePicker(
-        context: context, initialTime: TimeOfDay.fromDateTime(at));
-    if (time == null) return;
-    onChanged(DateTime(date.year, date.month, date.day, time.hour, time.minute));
+    if (picked != null) onChanged(picked);
   }
 
   @override

@@ -14,6 +14,7 @@ import '../care/care_sheets.dart' show ResidentStrip;
 import '../rooms/room_chooser.dart' show showMoveSheet;
 import '../shared/dob_input.dart';
 import 'sheets/medicine_sheets.dart' show showHealthDetailsSheet;
+import '../../core/widgets/when_picker.dart';
 
 const _genders = ['Female', 'Male', 'Other'];
 const _languages = [
@@ -191,12 +192,12 @@ class _EditResidentScreenState extends State<EditResidentScreen> {
 
   Future<void> _pickAdmitted() async {
     final now = DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      initialDate: _admitted,
-      firstDate: DateTime(1980),
-      lastDate: now,
-      helpText: 'Admitted on',
+    final d = await pickDate(
+      context,
+      initial: _admitted,
+      first: DateTime(1980),
+      last: now,
+      title: 'Admitted on',
     );
     if (d == null) return;
     // Keep the time of day it was recorded.
@@ -206,12 +207,12 @@ class _EditResidentScreenState extends State<EditResidentScreen> {
 
   Future<void> _pickHearing() async {
     final now = DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      initialDate: _hearing ?? now,
-      firstDate: DateTime(now.year - 5),
-      lastDate: DateTime(now.year + 5),
-      helpText: 'Next hearing',
+    final d = await pickDate(
+      context,
+      initial: _hearing ?? now,
+      first: DateTime(now.year - 5),
+      last: DateTime(now.year + 5),
+      title: 'Next hearing',
     );
     if (d != null) setState(() => _hearing = d);
   }

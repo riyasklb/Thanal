@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/toast.dart';
@@ -50,10 +51,13 @@ class _VideoScreenState extends State<VideoScreen> {
   @override
   void initState() {
     super.initState();
-    _web = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.black)
-      ..setNavigationDelegate(NavigationDelegate(
+    _web = WebViewController()..setJavaScriptMode(JavaScriptMode.unrestricted);
+    // macOS's web view can't change its background (it throws "opaque is not
+    // implemented on macOS"); the page itself is already black there.
+    if (defaultTargetPlatform != TargetPlatform.macOS) {
+      _web.setBackgroundColor(Colors.black);
+    }
+    _web.setNavigationDelegate(NavigationDelegate(
         onPageFinished: (_) {
           if (mounted) setState(() => _loading = false);
         },

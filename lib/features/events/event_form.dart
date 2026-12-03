@@ -13,6 +13,7 @@ import '../../data/models.dart';
 import '../../state/app_scope.dart';
 import '../shared/by_line.dart' show WhoAvatar;
 import 'event_parts.dart';
+import '../../core/widgets/when_picker.dart';
 
 /// Plan a new event (optionally from a template, on a given day) or change
 /// one. Returns the event id when saved.
@@ -130,12 +131,12 @@ class _EventFormScreenState extends State<EventFormScreen> {
 
   Future<void> _pickDay() async {
     final now = DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      initialDate: _day,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 3),
-      helpText: 'Which day?',
+    final d = await pickDate(
+      context,
+      initial: _day,
+      first: DateTime(now.year - 1),
+      last: DateTime(now.year + 3),
+      title: 'Which day?',
     );
     if (d != null) setState(() => _day = d);
   }

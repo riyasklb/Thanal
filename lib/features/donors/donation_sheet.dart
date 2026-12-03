@@ -15,6 +15,7 @@ import '../../state/app_scope.dart';
 import '../visitors/guest_sheets.dart' show sendThankYou;
 import 'donor_link.dart';
 import 'amount_check.dart';
+import '../../core/widgets/when_picker.dart';
 
 /// What arrived without anyone visiting.
 enum _Kind {
@@ -141,11 +142,12 @@ class _DonationFormState extends State<_DonationForm> {
   Future<void> _pickDate(DateTime current, ValueChanged<DateTime> set,
       {bool future = false}) async {
     final now = DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      initialDate: current,
-      firstDate: now.subtract(const Duration(days: 365)),
-      lastDate: future ? now.add(const Duration(days: 365)) : now,
+    final d = await pickDate(
+      context,
+      initial: current,
+      first: now.subtract(const Duration(days: 365)),
+      last: future ? now.add(const Duration(days: 365)) : now,
+      title: 'Which day?',
     );
     if (d != null) setState(() => set(d));
   }

@@ -9,6 +9,7 @@ import '../../../data/auth/app_role.dart';
 import '../../../data/documents/doc_types.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
+import '../../../core/widgets/when_picker.dart';
 
 /// Nurses, managers and admins keep residents' papers — the same people the
 /// database lets read and add them.
@@ -307,12 +308,12 @@ class _DetailsFormState extends State<_DetailsForm> {
 
   Future<DateTime?> _pick(DateTime? value, {bool future = false}) {
     final now = _today;
-    return showDatePicker(
-      context: context,
-      initialDate: value ?? now,
-      firstDate: DateTime(1930),
-      lastDate: DateTime(now.year + 30),
-      helpText: future ? 'Valid until' : 'Date on the paper',
+    return pickDate(
+      context,
+      initial: value ?? now,
+      first: DateTime(1930),
+      last: DateTime(now.year + 30),
+      title: future ? 'Valid until' : 'Date on the paper',
     );
   }
 

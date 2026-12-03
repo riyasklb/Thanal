@@ -17,6 +17,7 @@ import '../../state/app_scope.dart';
 import '../donors/donor_link.dart';
 import '../residents/sheets/visitor_sheets.dart';
 import '../donors/amount_check.dart';
+import '../../core/widgets/when_picker.dart';
 
 /// Who walks the guest round: the person at the gate first, then roles.
 List<String> _escorts(BuildContext context) => [
@@ -1342,11 +1343,12 @@ class _WhenRow extends StatelessWidget {
     return Row(
       children: [
         box(Icons.event_outlined, 'Date', Formatters.dayDate(date), () async {
-          final d = await showDatePicker(
-            context: context,
-            initialDate: date,
-            firstDate: DateTime.now(),
-            lastDate: DateTime.now().add(const Duration(days: 365)),
+          final d = await pickDate(
+            context,
+            initial: date,
+            first: DateTime.now(),
+            last: DateTime.now().add(const Duration(days: 365)),
+            title: 'Which day?',
           );
           if (d != null) onDate(d);
         }),

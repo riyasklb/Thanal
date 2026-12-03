@@ -12,6 +12,7 @@ import '../../../data/care/care_models.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
 import '../../care/care_sheets.dart';
+import '../../../core/widgets/when_picker.dart';
 
 /// Medicines most often given in the home — quick picks while typing.
 const _common = [
@@ -157,22 +158,23 @@ class _MedicineFormState extends State<_MedicineForm> {
 
   Future<void> _pickStart() async {
     final now = DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      initialDate: _start,
-      firstDate: now.subtract(const Duration(days: 365)),
-      lastDate: now.add(const Duration(days: 90)),
+    final d = await pickDate(
+      context,
+      initial: _start,
+      first: now.subtract(const Duration(days: 365)),
+      last: now.add(const Duration(days: 90)),
+      title: 'Course starts',
     );
     if (d != null) setState(() => _start = _day(d));
   }
 
   Future<void> _pickEnd() async {
-    final d = await showDatePicker(
-      context: context,
-      initialDate: _start.add(Duration(days: (_courseDays ?? 7) - 1)),
-      firstDate: _start,
-      lastDate: _start.add(const Duration(days: 365)),
-      helpText: 'Last day of the course',
+    final d = await pickDate(
+      context,
+      initial: _start.add(Duration(days: (_courseDays ?? 7) - 1)),
+      first: _start,
+      last: _start.add(const Duration(days: 365)),
+      title: 'Last day of the course',
     );
     if (d != null) {
       setState(() => _courseDays = _day(d).difference(_start).inDays + 1);

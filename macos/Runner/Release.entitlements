@@ -4,5 +4,14 @@
 <dict>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
+	<!-- Thanal: talk to Supabase / Firebase (outgoing internet). -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Pick photos and documents (image_picker, file_picker) and save PDFs. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- Print reports (printing). -->
+	<key>com.apple.security.print</key>
+	<true/>
 </dict>
 </plist>

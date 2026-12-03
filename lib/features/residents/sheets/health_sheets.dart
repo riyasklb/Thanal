@@ -10,6 +10,7 @@ import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../../../data/models.dart';
 import '../../../state/app_scope.dart';
+import '../../../core/widgets/when_picker.dart';
 
 // ------------------------------------------------------------- Vitals
 
@@ -263,11 +264,12 @@ class _ConditionFormState extends State<_ConditionForm> {
         const SizedBox(height: AppSpacing.xs),
         OutlinedButton.icon(
           onPressed: () async {
-            final picked = await showDatePicker(
-              context: context,
-              initialDate: _since,
-              firstDate: DateTime(1950),
-              lastDate: DateTime.now(),
+            final picked = await pickDate(
+              context,
+              initial: _since,
+              first: DateTime(1950),
+              last: DateTime.now(),
+              title: 'Since when?',
             );
             if (picked != null) setState(() => _since = picked);
           },

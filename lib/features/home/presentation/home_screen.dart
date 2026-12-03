@@ -33,6 +33,7 @@ import 'widgets/house_stats_card.dart';
 import 'widgets/moments_row.dart';
 import 'widgets/serif_section_header.dart';
 import 'widgets/updates_list.dart';
+import '../../chat/chats_screen.dart';
 
 /// Home — a warm, editorial welcome to Gandhibhavan.
 class HomeScreen extends StatefulWidget {
@@ -292,6 +293,8 @@ class _HomeContent extends StatelessWidget {
               ? () => GlobalSearchScreen.open(context)
               : null,
           onProfile: widget.onOpenProfile,
+          onChats: () => ChatsScreen.open(context),
+          chatUnread: AppScope.of(context).chat.unreadChats,
         ),
         userName: firstName,
         imageUrl: CareRepository.heroImageUrl,

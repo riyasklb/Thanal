@@ -20,6 +20,8 @@ class HomeHeader extends StatelessWidget {
     this.onNotifications,
     this.onSearch,
     this.onProfile,
+    this.onChats,
+    this.chatUnread = 0,
   });
 
   final String userName;
@@ -33,6 +35,10 @@ class HomeHeader extends StatelessWidget {
   /// Find anyone — hidden when null.
   final VoidCallback? onSearch;
   final VoidCallback? onProfile;
+
+  /// Staff chat — hidden when null. [chatUnread] chats have new messages.
+  final VoidCallback? onChats;
+  final int chatUnread;
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +104,47 @@ class HomeHeader extends StatelessWidget {
                 dimension: 44,
                 child: Icon(Icons.search_rounded,
                     size: 26, color: AppColors.charcoal),
+              ),
+            ),
+          if (onChats != null)
+            Pressable(
+              key: const ValueKey('home-chats'),
+              onTap: onChats,
+              semanticLabel: chatUnread > 0
+                  ? 'Chats, $chatUnread with new messages'
+                  : 'Chats',
+              child: SizedBox.square(
+                dimension: 44,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    const Icon(Icons.chat_bubble_outline_rounded,
+                        size: 24, color: AppColors.charcoal),
+                    if (chatUnread > 0)
+                      Positioned(
+                        top: 5,
+                        right: 2,
+                        child: Container(
+                          constraints:
+                              const BoxConstraints(minWidth: 18, minHeight: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2F7A5B),
+                            borderRadius: BorderRadius.circular(9),
+                            border:
+                                Border.all(color: AppColors.ivory, width: 1.5),
+                          ),
+                          child: Text('$chatUnread',
+                              style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white)),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           Pressable(

@@ -7,14 +7,20 @@
 // (through public.push_hook_ok — callable by the service role only).
 //
 // Body (POST JSON):
-//   { kind: "handover", id }        urgent handover note -> care team
-//   { kind: "test", userId }        "notifications are working" -> one person
-//   { kind: "request", id }         a colleague's request -> that person / role
-//   { kind: "request_reply", id }   on it / can't / done -> the sender
+//   { kind: "handover", id }              urgent handover note -> care team
+//   { kind: "test", userId }              "notifications are working" -> one person
+//   { kind: "request", id }               a colleague's request -> that person / role
+//   { kind: "request_reply", id }         on it / can't / done -> the sender
+//   { kind: "event_task", id, by }        a checklist item given -> that person
+//   { kind: "event_in_charge", id, by }   put in charge of an event -> that person
+//   { kind: "chat", id }                  a chat message -> the other members
 //
-// Lock-screen text never names a resident's condition or medicine: tablets
-// lie on desks. The notification says *that* something needs attention; the
-// app (behind the PIN) says *what*.
+// Lock-screen text never names a resident or their condition or medicine:
+// tablets lie on desks. The notification says *that* something needs
+// attention; the app (behind the PIN) says *what*. Event notifications name
+// the kind of event and its day, not its title (a title can carry a
+// resident's name, e.g. a birthday). Chat notifications say who wrote (and
+// in which group), never the message itself — staff talk about residents.
 //
 // Needs the Edge Function secret FIREBASE_SERVICE_ACCOUNT = the whole
 // service-account JSON from Firebase → Project settings → Service accounts.
@@ -30,6 +36,7 @@ type Push = {
   roles?: Role[]; // send to everyone with these roles…
   userIds?: string[]; // …or to these people
   skip?: string | null; // never to this person (the one who wrote it)
+  tag?: string; // same tag replaces the banner instead of stacking
 };
 
 const admin = createClient(
@@ -59,7 +66,39 @@ const ROLE: Record<Role, string> = {
   front_office: "front office",
   staff: "staff",
 };
+const EVENT_KIND: Record<string, string> = {
+  celebration: "celebration",
+  festival: "festival",
+  medical_camp: "medical camp",
+  visit: "visit",
+  meeting: "meeting",
+  outing: "outing",
+  other: "event",
+};
 const firstName = (n: string) => (n ?? "").trim().split(/\s+/)[0] || "Someone";
+
+/** "Mon, 7 Dec" in India time. */
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+
+/** What colleagues call this person: their chosen name, else first name. */
+async function nameOf(userId: unknown): Promise<string> {
+  if (!userId) return "Someone";
+  const id = String(userId);
+  const { data: p } = await admin
+    .from("profiles").select("preferred_name").eq("user_id", id).maybeSingle();
+  if (p?.preferred_name?.trim()) return p.preferred_name.trim();
+  const { data: l } = await admin
+    .from("logins").select("display_name").eq("user_id", id).maybeSingle();
+  return firstName(l?.display_name ?? "");
+}
+
+const clip = (s: string, n = 60) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 // ------------------------------------------------------------ What to send
 
@@ -122,6 +161,73 @@ async function compose(kind: string, input: Record<string, unknown>): Promise<Pu
         userIds: [r.from_user],
       };
     }
+    case "event_task": {
+      const { data: t } = await admin
+        .from("event_tasks")
+        .select("id, title, assignee, done_at, house_events(id, kind, starts_at, status)")
+        .eq("id", String(input.id))
+        .maybeSingle();
+      // deno-lint-ignore no-explicit-any
+      const e = (t as any)?.house_events;
+      if (!t || !t.assignee || t.done_at || !e || e.status !== "planned") return null;
+      if (String(input.by ?? "") === t.assignee) return null;
+      const who = await nameOf(input.by);
+      return {
+        title: `${who} gave you a task`,
+        body: `“${clip(t.title)}” — for the ${EVENT_KIND[e.kind] ?? "event"} on ${day(e.starts_at)}. Tap to open.`,
+        data: { kind: "event", id: e.id, task: t.id },
+        userIds: [t.assignee],
+        tag: `event-task-${t.id}`,
+      };
+    }
+    case "event_in_charge": {
+      const { data: e } = await admin
+        .from("house_events")
+        .select("id, kind, starts_at, status, in_charge")
+        .eq("id", String(input.id))
+        .maybeSingle();
+      if (!e || !e.in_charge || e.status !== "planned") return null;
+      if (String(input.by ?? "") === e.in_charge) return null;
+      const who = await nameOf(input.by);
+      return {
+        title: "You’re in charge of an event",
+        body: `${who} put you in charge of the ${EVENT_KIND[e.kind] ?? "event"} on ${day(e.starts_at)}. Tap to see the checklist.`,
+        data: { kind: "event", id: e.id },
+        userIds: [e.in_charge],
+        tag: `event-charge-${e.id}`,
+      };
+    }
+    case "chat": {
+      const { data: m } = await admin
+        .from("chat_messages")
+        .select("id, thread_id, sender, kind, deleted_at, chat_threads(id, is_group, title)")
+        .eq("id", String(input.id))
+        .maybeSingle();
+      // deno-lint-ignore no-explicit-any
+      const t = (m as any)?.chat_threads;
+      if (!m || !t || m.kind === "system" || m.deleted_at) return null;
+      const { data: members } = await admin
+        .from("chat_members")
+        .select("user_id, muted")
+        .eq("thread_id", m.thread_id);
+      const to = (members ?? [])
+        .filter((x) => !x.muted && x.user_id !== m.sender)
+        .map((x) => x.user_id);
+      if (to.length === 0) return null;
+      const who = await nameOf(m.sender);
+      const what = m.kind === "photo" ? "sent a photo" : "sent a message";
+      return {
+        title: t.is_group ? clip(t.title ?? "Group", 40) : who,
+        body: t.is_group
+          ? `${who} ${what}. Tap to read.`
+          : `${what[0].toUpperCase()}${what.slice(1)}. Tap to read.`,
+        data: { kind: "chat", id: String(m.thread_id) },
+        userIds: to,
+        skip: m.sender,
+        // One banner per chat, updated as messages come in.
+        tag: `chat-${m.thread_id}`,
+      };
+    }
     case "test":
       return {
         title: "Thanal notifications are on",
@@ -143,6 +249,15 @@ async function tokensFor(p: Push): Promise<string[]> {
       .from("logins")
       .select("user_id")
       .in("role", p.roles)
+      .eq("active", true);
+    if (error) throw error;
+    users = data.map((r) => r.user_id);
+  } else if (users.length) {
+    // Never to a login that has been turned off.
+    const { data, error } = await admin
+      .from("logins")
+      .select("user_id")
+      .in("user_id", users)
       .eq("active", true);
     if (error) throw error;
     users = data.map((r) => r.user_id);
@@ -236,7 +351,7 @@ async function send(p: Push, tokens: string[]) {
             notification: {
               channel_id: "thanal_alerts", // created in MainActivity.kt
               // Same note twice replaces the banner instead of stacking.
-              tag: `${p.data.kind}-${p.data.id ?? ""}`,
+              tag: p.tag ?? `${p.data.kind}-${p.data.id ?? ""}`,
             },
           },
         },

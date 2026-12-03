@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../core/network/network_status.dart';
+import '../core/push/push_service.dart';
 
 import '../data/admission_draft.dart';
 import '../data/care_repository.dart';
@@ -18,6 +19,7 @@ import 'rooms_store.dart';
 import 'updates_store.dart';
 import 'staff_store.dart';
 import 'team_store.dart';
+import 'chat_store.dart';
 
 /// App-wide state: residents (via [ResidentsStore] over Supabase),
 /// the admission draft, and the house repository.
@@ -58,6 +60,10 @@ class AppState extends ChangeNotifier {
     this.quick.addListener(notifyListeners);
     this.profile.addListener(notifyListeners);
     this.team.addListener(notifyListeners);
+    chat.addListener(notifyListeners);
+    // A chat already open on screen doesn't pop up again.
+    PushService.instance.onScreen =
+        (t) => t.kind == 'chat' && t.id != null && t.id == chat.activeThread;
     this.team.audit = this.auth.log;
     this.quick.refresh();
     this.profile.audit = this.auth.log;
@@ -98,6 +104,7 @@ class AppState extends ChangeNotifier {
       if (role.seesHealth) quiet(care.load(quiet: true)),
       quiet(profile.load()),
       quiet(team.load()),
+      quiet(chat.loadInbox()),
       quiet(staff.load()),
     ]);
     if (NetworkStatus.instance.online) {
@@ -116,6 +123,7 @@ class AppState extends ChangeNotifier {
     if (id == null) {
       profile.clear();
       team.stop();
+      chat.stop();
       staff.clear();
       guests.stop();
       store.stop();
@@ -132,6 +140,7 @@ class AppState extends ChangeNotifier {
       if (auth.role.seesHealth) care.start();
       profile.start(id);
       team.start(id, auth.role);
+      chat.start(id);
       // Logins show staff photos, so refresh them once the list is in.
       staff.load().then((_) {
         if (auth.role.managesLogins) auth.loadAccounts().catchError((_) {});
@@ -180,6 +189,9 @@ class AppState extends ChangeNotifier {
 
   /// Everyone with a login, and requests between colleagues.
   final TeamStore team;
+
+  /// Staff chat: one-to-one and group conversations.
+  final ChatStore chat = ChatStore();
 
   List<Resident> get residents => store.items;
 
@@ -239,6 +251,8 @@ class AppState extends ChangeNotifier {
     store.dispose();
     guests.dispose();
     staff.dispose();
+    chat.removeListener(notifyListeners);
+    chat.dispose();
     super.dispose();
   }
 }

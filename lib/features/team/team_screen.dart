@@ -17,6 +17,7 @@ import '../staff/staff_screen.dart';
 import 'member_screen.dart';
 import 'request_sheets.dart';
 import 'team_parts.dart';
+import '../chat/chats_screen.dart';
 
 /// Team — everyone who uses Thanal, their role and job, one tap to call
 /// or WhatsApp them, and requests between colleagues ("please call me",
@@ -163,6 +164,8 @@ class _TeamScreenState extends State<TeamScreen> {
                       ],
                     ),
                   ),
+                  _ChatsButton(unread: AppScope.of(context).chat.unreadChats),
+                  const SizedBox(width: 8),
                   FilledButton.icon(
                     key: const ValueKey('team-new-request'),
                     onPressed: team.loaded
@@ -553,3 +556,46 @@ class _StaffListCard extends StatelessWidget {
     );
   }
 }
+
+/// Opens Chats; shows how many chats have new messages.
+class _ChatsButton extends StatelessWidget {
+  const _ChatsButton({required this.unread});
+  final int unread;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+        key: const ValueKey('team-chats'),
+        onTap: () => ChatsScreen.open(context),
+        semanticLabel: unread > 0 ? 'Chats, $unread with new messages' : 'Chats',
+        child: Container(
+          width: AppSpacing.minTouch,
+          height: AppSpacing.minTouch,
+          decoration: const BoxDecoration(color: AppColors.cream, shape: BoxShape.circle),
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              const Icon(Icons.chat_bubble_outline_rounded, color: AppColors.forest, size: 22),
+              if (unread > 0)
+                Positioned(
+                  top: -2,
+                  right: -2,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2F7A5B),
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: AppColors.ivory, width: 1.5),
+                    ),
+                    child: Text('$unread',
+                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+}
+

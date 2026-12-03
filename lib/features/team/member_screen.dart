@@ -13,6 +13,8 @@ import '../staff/staff_parts.dart' show contactStaff;
 import '../staff/staff_profile_screen.dart';
 import 'request_sheets.dart';
 import 'team_parts.dart';
+import '../chat/conversation_screen.dart';
+import '../../core/widgets/toast.dart';
 
 /// A colleague: who they are, what they do, how to reach them, and the
 /// requests between the two of you.
@@ -122,12 +124,30 @@ class MemberScreen extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         _HeaderAction(
+                          key: const ValueKey('member-message'),
+                          icon: Icons.chat_bubble_rounded,
+                          label: 'Message',
+                          onTap: () async {
+                            try {
+                              final t = await AppScope.read(context)
+                                  .chat
+                                  .openDirect(m.userId);
+                              if (context.mounted) {
+                                ConversationScreen.open(context, t);
+                              }
+                            } catch (e) {
+                              showToast('$e', tone: ToastTone.error);
+                            }
+                          },
+                        ),
+                        const SizedBox(width: 10),
+                        _HeaderAction(
                           key: const ValueKey('member-call'),
                           icon: Icons.call_outlined,
                           label: 'Call',
                           onTap: () => contactStaff(context, m.phone),
                         ),
-                        const SizedBox(width: 22),
+                        const SizedBox(width: 10),
                         _HeaderAction(
                           key: const ValueKey('member-whatsapp'),
                           icon: Icons.chat_outlined,
@@ -136,7 +156,7 @@ class MemberScreen extends StatelessWidget {
                               context, m.whatsappNumber,
                               whatsapp: true),
                         ),
-                        const SizedBox(width: 22),
+                        const SizedBox(width: 10),
                         _HeaderAction(
                           key: const ValueKey('member-request'),
                           icon: Icons.send_outlined,

@@ -57,6 +57,10 @@ class PushService {
   /// Set when a notification is tapped; the app shell opens it and clears it.
   final opened = ValueNotifier<PushTap?>(null);
 
+  /// True for a notification about what is already on screen (the chat
+  /// being read) — it is then not shown in the app.
+  bool Function(PushTap tap)? onScreen;
+
   /// Where push setup got to on this device, in plain words
   /// ("On", "Off — notifications are blocked in Android settings", …).
   final status = ValueNotifier<String>('Not started');
@@ -266,6 +270,7 @@ class PushService {
     final n = m.notification;
     if (n == null) return;
     final tap = PushTap.from(m);
+    if (tap != null && (onScreen?.call(tap) ?? false)) return;
     unawaited(_toPanel(m));
     showToast(
       n.body ?? '',

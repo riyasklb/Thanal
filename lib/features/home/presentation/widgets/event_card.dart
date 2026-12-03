@@ -56,7 +56,7 @@ class EventCard extends StatelessWidget {
                         style: text.labelMedium?.copyWith(
                             color: AppColors.goldDeep, fontSize: 11)),
                     Text('${d.day}',
-                        style: AppTypography.serif(26, height: 1.1)),
+                        style: AppTypography.figure(26, height: 1.1)),
                     Text(month,
                         style: text.labelMedium?.copyWith(
                             color: AppColors.goldDeep, fontSize: 11)),

@@ -109,7 +109,7 @@ class EventDateTile extends StatelessWidget {
                   letterSpacing: 0.6,
                   color: fg)),
           Text('${date.day}',
-              style: AppTypography.serif(size * 0.44,
+              style: AppTypography.figure(size * 0.44,
                   height: 1.05,
                   color: faded ? AppColors.textSecondary : AppColors.charcoal)),
           Text(Formatters.weekdaysShort[date.weekday - 1],

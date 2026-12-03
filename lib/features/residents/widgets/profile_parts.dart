@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
-import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/chevron_button.dart';
 
 /// Section title used inside profile tabs, with optional action.
@@ -41,7 +40,12 @@ class ProfileSection extends StatelessWidget {
                   children: [
                     Semantics(
                       header: true,
-                      child: Text(title, style: AppTypography.serif(20)),
+                      child: Text(title,
+                          style: text.titleLarge?.copyWith(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.charcoal,
+                              letterSpacing: -0.3)),
                     ),
                     if (subtitle != null)
                       Text(subtitle!,

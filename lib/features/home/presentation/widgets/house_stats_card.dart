@@ -82,7 +82,7 @@ class HouseStatsCard extends StatelessWidget {
                               fit: BoxFit.scaleDown,
                               child: Text(
                                 Formatters.number((house.atHome * t).round()),
-                                style: AppTypography.serif(28,
+                                style: AppTypography.figure(28,
                                     color: AppColors.ivory, height: 1),
                               ),
                             ),
@@ -169,7 +169,7 @@ class _Figure extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(value,
-                  style: AppTypography.serif(20, weight: FontWeight.w600,
+                  style: AppTypography.figure(20, weight: FontWeight.w600,
                       height: 1)),
             ),
             const SizedBox(height: 5),

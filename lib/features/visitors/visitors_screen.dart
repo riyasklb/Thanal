@@ -642,7 +642,7 @@ class _GuestNowCard extends StatelessWidget {
                             fontSize: 9,
                             letterSpacing: 1)),
                     Text('${g.passNo}',
-                        style: AppTypography.serif(20, color: AppColors.sun)),
+                        style: AppTypography.figure(20, color: AppColors.sun)),
                   ],
                 ),
               ),

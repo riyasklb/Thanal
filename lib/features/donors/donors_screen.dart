@@ -492,7 +492,7 @@ class _MonthCard extends StatelessWidget {
               style: text.labelSmall?.copyWith(color: AppColors.sun)),
           const SizedBox(height: 6),
           Text(inRupees(total),
-              style: AppTypography.serif(38,
+              style: AppTypography.figure(38,
                   color: AppColors.ivory, height: 1.05)),
           const SizedBox(height: 4),
           Text('$count donation${count == 1 ? '' : 's'} this month · money, meals and things',

@@ -239,7 +239,7 @@ class BedsSummaryCard extends StatelessWidget {
             children: [
               Text('${b.free}',
                   key: const ValueKey('beds-free'),
-                  style: AppTypography.serif(52, color: AppColors.sun, height: 1)),
+                  style: AppTypography.figure(52, color: AppColors.sun, height: 1)),
               const SizedBox(width: 10),
               Expanded(
                 child: Padding(

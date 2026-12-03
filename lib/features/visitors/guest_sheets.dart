@@ -610,7 +610,7 @@ Future<void> showPassDialog(BuildContext context, GuestVisit g) {
               decoration: const BoxDecoration(
                   gradient: AppColors.greenGradient, shape: BoxShape.circle),
               child: Text('${g.passNo}',
-                  style: AppTypography.serif(56, color: AppColors.sun)),
+                  style: AppTypography.figure(56, color: AppColors.sun)),
             ),
             const SizedBox(height: 14),
             Text(g.who,

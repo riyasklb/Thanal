@@ -3,7 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 
-/// Manrope for display & headings, Inter for reading text.
+/// Manrope for display, headings and numbers; Inter for reading text.
 abstract final class AppTypography {
   /// Where to find 🎂 🎉 🙏 when the text font has none: Apple's font on
   /// iPhone/iPad, Google's on Android. Without it iOS can show a "?" box.
@@ -53,8 +53,11 @@ abstract final class AppTypography {
             height: 1.2, letterSpacing: 1.1, color: AppColors.goldDeep),
       );
 
-  /// Editorial serif for Home display moments (greeting, section titles,
-  /// headline figures).
+  /// Display headings — greetings, page titles, names, section titles.
+  /// Was an editorial serif (Playfair Display); now the app's own sans
+  /// (Manrope) throughout, so every screen reads in one plain, modern type.
+  /// Kept as its own style (same name and options) so headings stay
+  /// distinct by weight and size, and the type can be changed in one place.
   static TextStyle serif(
     double size, {
     FontWeight weight = FontWeight.w700,
@@ -63,14 +66,45 @@ abstract final class AppTypography {
     FontStyle style = FontStyle.normal,
     double letterSpacing = -0.3,
   }) =>
-      GoogleFonts.playfairDisplay(
+      GoogleFonts.manrope(
+        fontSize: size,
+        // Manrope is lighter than Playfair at the same weight: one step up.
+        fontWeight: _heavier(weight),
+        color: color,
+        height: height,
+        fontStyle: style,
+        // Big headings sit tighter, like the rest of the app.
+        letterSpacing: size >= 28 ? -0.8 : size >= 20 ? -0.4 : letterSpacing.clamp(-0.3, 0.2),
+      ).copyWith(
+        fontFamilyFallback: emojiFallback,
+        fontFeatures: const [FontFeature.liningFigures()],
+      );
+
+  static FontWeight _heavier(FontWeight w) => switch (w) {
+        FontWeight.w400 || FontWeight.w500 => FontWeight.w600,
+        FontWeight.w600 => FontWeight.w700,
+        _ => FontWeight.w800,
+      };
+
+  /// Big standalone numbers — counts, totals, amounts, dates, pass numbers:
+  /// a clean, even sans with digits that line up, so ₹1,500 and 36 read at
+  /// a glance. Same named options as [serif], so either can be swapped in.
+  static TextStyle figure(
+    double size, {
+    FontWeight weight = FontWeight.w800,
+    Color color = AppColors.charcoal,
+    double height = 1.1,
+  }) =>
+      GoogleFonts.manrope(
         fontSize: size,
         fontWeight: weight,
         color: color,
         height: height,
-        fontStyle: style,
-        letterSpacing: letterSpacing,
-      ).copyWith(fontFamilyFallback: emojiFallback);
+        letterSpacing: size >= 24 ? -0.8 : -0.3,
+      ).copyWith(
+        fontFamilyFallback: emojiFallback,
+        fontFeatures: const [FontFeature.liningFigures(), FontFeature.tabularFigures()],
+      );
 
   /// Tabular numerals for statistics (Manrope figures stay aligned).
   static TextStyle stat(double size) => _manrope(size, FontWeight.w700,

@@ -19,7 +19,7 @@ Future<Uint8List> activityReportPdf({
   try {
     regular = await PdfGoogleFonts.notoSansRegular();
     bold = await PdfGoogleFonts.notoSansBold();
-    serif = await PdfGoogleFonts.playfairDisplayBold();
+    serif = await PdfGoogleFonts.manropeExtraBold();
   } catch (_) {} // Offline: built-in font.
   String safe(String s) => regular == null ? s.replaceAll('₹', 'Rs. ') : s;
 

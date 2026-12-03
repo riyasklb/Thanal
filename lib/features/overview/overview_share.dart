@@ -110,7 +110,7 @@ class DailySummary {
     try {
       regular = await PdfGoogleFonts.notoSansRegular();
       bold = await PdfGoogleFonts.notoSansBold();
-      serif = await PdfGoogleFonts.playfairDisplayBold();
+      serif = await PdfGoogleFonts.manropeExtraBold();
     } catch (_) {}
     final rupee = regular != null;
     String inr(int v) {

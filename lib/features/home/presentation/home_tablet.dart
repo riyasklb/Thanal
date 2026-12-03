@@ -595,7 +595,7 @@ class _Stat extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(s.value,
-                            style: AppTypography.serif(32,
+                            style: AppTypography.figure(32,
                                 weight: FontWeight.w700, height: 1.05)),
                       ),
                       const SizedBox(height: 2),
@@ -889,7 +889,7 @@ class _EventSection extends StatelessWidget {
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.goldDeep)),
                             Text('${d.day}'.padLeft(2, '0'),
-                                style: AppTypography.serif(32, height: 1.1)),
+                                style: AppTypography.figure(32, height: 1.1)),
                             Text(day,
                                 style: GoogleFonts.inter(
                                     fontSize: 12,

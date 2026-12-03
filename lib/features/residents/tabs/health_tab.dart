@@ -283,7 +283,7 @@ class _VitalsSectionState extends State<_VitalsSection> {
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
                               child: Text(value,
-                                  style: AppTypography.serif(19,
+                                  style: AppTypography.figure(19,
                                       color: metric == _metric
                                           ? AppColors.ivory
                                           : color)),

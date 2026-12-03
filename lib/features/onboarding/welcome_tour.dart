@@ -994,7 +994,7 @@ class _Fact extends StatelessWidget {
               children: [
                 Icon(icon, color: AppColors.goldDeep, size: 20),
                 const SizedBox(height: 8),
-                Text(value, style: AppTypography.serif(26, height: 1)),
+                Text(value, style: AppTypography.figure(26, height: 1)),
                 const SizedBox(height: 4),
                 Text(label,
                     maxLines: 2,

@@ -1,3 +1,4 @@
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/layout/breakpoints.dart';
@@ -69,18 +70,17 @@ class _DonorsScreenState extends State<DonorsScreen> {
         _Filter.meals => s.meals > 0 || d.tags.contains('Meal sponsor'),
         _Filter.regular => s.visits >= 3,
         _Filter.organisations => d.kind == DonorKind.organisation,
-        _Filter.comingUp => d.remember.any((r) => r.daysFrom(now) <= 30),
+        _Filter.comingUp => d.occasions(now).any((o) =>
+            o.date.difference(DateTime(now.year, now.month, now.day)).inDays <= 30),
         _Filter.missed => s.lastVisit != null &&
             now.difference(s.lastVisit!).inDays > 180,
       };
     }
 
     final list = guests.searchDonors(_query).where(keep).toList();
-    final comingUp = [
-      for (final d in guests.donors)
-        for (final r in d.remember)
-          if (r.daysFrom(now) <= 30) (d, r),
-    ]..sort((a, b) => a.$2.daysFrom(now).compareTo(b.$2.daysFrom(now)));
+    // Birthdays, anniversaries, family birthdays and dates they mark with
+    // us in the next two weeks — a reason to call.
+    final comingUp = guests.occasionsWithin(14, now);
 
     final width = MediaQuery.sizeOf(context).width;
     final split = _split =
@@ -143,7 +143,7 @@ class _DonorsScreenState extends State<DonorsScreen> {
     GuestsStore guests,
     DateTime now,
     List<Donor> list,
-    List<(Donor, RememberDate)> comingUp,
+    List<(Donor, Occasion)> comingUp,
   ) {
     return SafeArea(
         bottom: false,
@@ -226,7 +226,7 @@ class _DonorsScreenState extends State<DonorsScreen> {
                     (_Filter.meals, 'Meal sponsors'),
                     (_Filter.regular, 'Regulars'),
                     (_Filter.organisations, 'Organisations'),
-                    (_Filter.comingUp, 'Dates this month'),
+                    (_Filter.comingUp, 'Birthdays & dates'),
                     (_Filter.missed, 'Not seen 6 months'),
                   ])
                     Padding(
@@ -256,55 +256,22 @@ class _DonorsScreenState extends State<DonorsScreen> {
             if (comingUp.isNotEmpty && _query.isEmpty && _filter == _Filter.all) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
-                child: Text('COMING UP · ${comingUp.length}', style: text.labelSmall),
+                child: Text('BIRTHDAYS & DATES · NEXT 2 WEEKS · ${comingUp.length}', style: text.labelSmall),
               ),
               SizedBox(
-                height: 96,
+                height: 132,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   itemCount: comingUp.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 10),
                   itemBuilder: (context, i) {
-                    final (d, r) = comingUp[i];
-                    final days = r.daysFrom(now);
-                    return Pressable(
-                      onTap: () => _openDonor(context, d.id),
-                      semanticLabel: '${d.who}, ${r.label}',
-                      child: Container(
-                        width: 250,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          gradient: AppColors.greenGradient,
-                          borderRadius: BorderRadius.circular(AppRadius.lg),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                                days == 0
-                                    ? 'TODAY'
-                                    : days == 1
-                                        ? 'TOMORROW'
-                                        : 'IN $days DAYS · ${Formatters.shortDate(r.nextFrom(now)).toUpperCase()}',
-                                style: text.labelSmall
-                                    ?.copyWith(color: AppColors.sun)),
-                            const SizedBox(height: 6),
-                            Text(d.who,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.titleSmall?.copyWith(
-                                    color: AppColors.ivory,
-                                    fontWeight: FontWeight.w700)),
-                            Text(r.label,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.bodySmall?.copyWith(
-                                    color: AppColors.ivory.withValues(alpha: 0.8))),
-                          ],
-                        ),
-                      ),
+                    final (d, o) = comingUp[i];
+                    return _OccasionCard(
+                      donor: d,
+                      occasion: o,
+                      now: now,
+                      onOpen: () => _openDonor(context, d.id),
                     );
                   },
                 ),
@@ -583,6 +550,103 @@ class _ScanCard extends StatelessWidget {
               ),
             ),
             const Icon(Icons.chevron_right_rounded, color: AppColors.sun),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A birthday or date coming up: who, what, when — and a quick wish.
+class _OccasionCard extends StatelessWidget {
+  const _OccasionCard({required this.donor, required this.occasion, required this.now, required this.onOpen});
+  final Donor donor;
+  final Occasion occasion;
+  final DateTime now;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final d = donor;
+    final o = occasion;
+    final days = o.date.difference(DateTime(now.year, now.month, now.day)).inDays;
+    final canWish = d.okToContact && d.whatsappNumber.length == 10;
+    final turning = o.turning != null && o.turning! > 0
+        ? (o.kind == 'anniversary' ? ' · ${o.turning} yrs' : ' · turns ${o.turning}')
+        : '';
+    return Pressable(
+      onTap: onOpen,
+      semanticLabel: '${d.who}, ${o.title}, ${whenLabel(days)}',
+      child: Container(
+        width: 270,
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
+        decoration: BoxDecoration(
+          gradient: AppColors.greenGradient,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: days == 0 ? AppColors.sun : Colors.transparent, width: 2)),
+                  child: DonorAvatar(donor: d, size: 42),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          days == 0
+                              ? 'TODAY'
+                              : days == 1
+                                  ? 'TOMORROW'
+                                  : 'IN $days DAYS · ${Formatters.shortDate(o.date).toUpperCase()}',
+                          style: text.labelSmall?.copyWith(color: AppColors.sun)),
+                      Text(d.who,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleSmall?.copyWith(color: AppColors.ivory, fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const Spacer(),
+            Row(
+              children: [
+                Icon(o.icon, size: 16, color: AppColors.sun),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('${o.title}$turning',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodySmall?.copyWith(color: AppColors.ivory.withValues(alpha: 0.85))),
+                ),
+                if (canWish)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => launchUrl(
+                        Uri.parse('https://wa.me/91${d.whatsappNumber}?text=${Uri.encodeComponent(wishText(d, o))}'),
+                        mode: LaunchMode.externalApplication),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppColors.sun,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text('Wish',
+                          style: text.labelMedium?.copyWith(color: AppColors.forest, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       ),

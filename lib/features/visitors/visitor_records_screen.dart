@@ -9,8 +9,12 @@ import '../../core/theme/app_typography.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/form_fields.dart';
 import '../../core/widgets/monogram_avatar.dart';
+import '../../core/widgets/toast.dart';
 import '../../data/insights/insights.dart';
 import '../../state/app_scope.dart';
+import '../donors/donor_form.dart';
+import '../donors/donor_link.dart' show donorFromVisit;
+import '../donors/donor_parts.dart';
 import '../donors/donor_profile_screen.dart';
 import '../residents/resident_profile_screen.dart';
 import '../residents/widgets/profile_parts.dart';
@@ -98,7 +102,9 @@ class _VisitorRecordsScreenState extends State<VisitorRecordsScreen> {
                 message:
                     'Choose someone to see a summary of their visits and their full history.',
               )
-            : VisitorRecordView(record: chosen, inPanel: true),
+            : _hasProfile(context, chosen)
+                ? DonorProfileScreen(donorId: chosen.donorId!)
+                : VisitorRecordView(record: chosen, inPanel: true),
       ),
     );
   }
@@ -193,11 +199,13 @@ class _VisitorRecordsScreenState extends State<VisitorRecordsScreen> {
                     last: i == list.length - 1,
                     onTap: () => split
                         ? setState(() => _selected = v.key)
-                        : Navigator.of(context).push(MaterialPageRoute<void>(
-                            builder: (_) => Scaffold(
-                                  backgroundColor: AppColors.ivory,
-                                  body: VisitorRecordView(record: v),
-                                ))),
+                        : _hasProfile(context, v)
+                            ? DonorProfileScreen.open(context, v.donorId!)
+                            : Navigator.of(context).push(MaterialPageRoute<void>(
+                                builder: (_) => Scaffold(
+                                      backgroundColor: AppColors.ivory,
+                                      body: VisitorRecordView(record: v),
+                                    ))),
                   ),
               ]),
             ),
@@ -227,6 +235,12 @@ class _RecordRow extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final v = record;
     final n = v.entries.length;
+    final donor = AppScope.of(context).guests.donorById(v.donorId);
+    final today = DateTime(now.year, now.month, now.day);
+    final occasion = donor
+        ?.occasions(now)
+        .where((o) => o.date.difference(today).inDays == 0 && o.kind != 'remember')
+        .firstOrNull;
     return Material(
       color: selected ? AppColors.sand.withValues(alpha: 0.7) : Colors.transparent,
       child: InkWell(
@@ -240,24 +254,46 @@ class _RecordRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              MonogramAvatar(
-                name: v.name,
-                size: 42,
-                background: v.family ? AppColors.sage : AppColors.sand,
-                foreground: v.family ? AppColors.forest : AppColors.goldDeep,
-              ),
+              if (donor != null)
+                DonorAvatar(donor: donor, size: 42)
+              else
+                MonogramAvatar(
+                  name: v.name,
+                  size: 42,
+                  background: v.family ? AppColors.sage : AppColors.sand,
+                  foreground: v.family ? AppColors.forest : AppColors.goldDeep,
+                ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(v.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.labelLarge?.copyWith(fontSize: 14.5)),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(v.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.labelLarge?.copyWith(fontSize: 14.5)),
+                        ),
+                        if (occasion != null) ...[
+                          const SizedBox(width: 6),
+                          Text(occasion.kind == 'anniversary' ? '💐' : '🎂',
+                              style: const TextStyle(fontSize: 14)),
+                        ],
+                      ],
+                    ),
                     Text(
                       [
-                        if (v.subtitle.isNotEmpty) v.subtitle else v.mainPurpose,
+                        if (donor != null)
+                          [
+                            if (donor.occupation.isNotEmpty) donor.occupation,
+                            if (donor.place.isNotEmpty) donor.place,
+                          ].join(' · ').ifEmpty(v.mainPurpose)
+                        else if (v.subtitle.isNotEmpty)
+                          v.subtitle
+                        else
+                          v.mainPurpose,
                       ].join(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -326,42 +362,15 @@ class VisitorRecordView extends StatelessWidget {
       (byYear[e.at.year] ??= []).add(e);
     }
 
-    return SafeArea(
-      bottom: false,
+    return MediaQuery.removePadding(
+      context: context,
+      removeTop: true,
       child: ListView(
         physics: const BouncingScrollPhysics(),
         padding:
             EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 40),
         children: [
-          if (!inPanel)
-            PageHeader(title: v.name, subtitle: v.subtitle)
-          else
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
-              child: Row(
-                children: [
-                  MonogramAvatar(
-                    name: v.name,
-                    size: 56,
-                    background: v.family ? AppColors.sage : AppColors.sand,
-                    foreground:
-                        v.family ? AppColors.forest : AppColors.goldDeep,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(v.name,
-                            style: AppTypography.serif(26, height: 1.15)),
-                        if (v.subtitle.isNotEmpty)
-                          Text(v.subtitle, style: text.bodySmall),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          _RecordHeader(record: v, inPanel: inPanel),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
             child: Wrap(
@@ -381,6 +390,16 @@ class VisitorRecordView extends StatelessWidget {
                     icon: const Icon(Icons.volunteer_activism_outlined,
                         size: 18),
                     label: const Text('Donor profile'),
+                  ),
+                if (v.donorId == null &&
+                    !v.family &&
+                    AppScope.of(context).auth.role.seesDonations)
+                  FilledButton.icon(
+                    key: const ValueKey('record-make-profile'),
+                    onPressed: () => _makeProfile(context, v),
+                    style: FilledButton.styleFrom(backgroundColor: AppColors.forest),
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                    label: const Text('Make a profile'),
                   ),
                 if (v.resident != null)
                   FilledButton.tonalIcon(
@@ -496,4 +515,116 @@ class _EntryRow extends StatelessWidget {
 String _when(DateTime t, DateTime now) {
   final d = Formatters.relativeDay(t, now: now);
   return d == 'Today' || d == 'Yesterday' ? d.toLowerCase() : d;
+}
+
+/// They have a saved visitor profile this person may see.
+bool _hasProfile(BuildContext context, VisitorRecord v) =>
+    v.donorId != null && AppScope.of(context).guests.donorById(v.donorId) != null;
+
+/// A profile for a guest who has only come through the gate so far: starts
+/// from what was typed at their last visit, and takes their visits with it.
+Future<void> _makeProfile(BuildContext context, VisitorRecord v) async {
+  final guests = AppScope.read(context).guests;
+  final visits = [
+    for (final e in v.entries)
+      if (e.guest != null) e.guest!
+  ];
+  if (visits.isEmpty) return;
+  final saved = await showDonorForm(context, draft: donorFromVisit(visits.first));
+  if (saved == null) return;
+  for (final g in visits) {
+    if (g.donorId == null) {
+      try {
+        await guests.linkDonor(g.id, saved.id);
+      } catch (_) {
+        // The profile is saved; a visit that didn't link still groups by phone.
+      }
+    }
+  }
+  if (context.mounted) {
+    showToast('Profile saved — ${visits.length} visit${visits.length == 1 ? '' : 's'} added to it.');
+    DonorProfileScreen.open(context, saved.id);
+  }
+}
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
+}
+
+/// Green header like a visitor profile, for people without one yet.
+class _RecordHeader extends StatelessWidget {
+  const _RecordHeader({required this.record, required this.inPanel});
+  final VisitorRecord record;
+  final bool inPanel;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final v = record;
+    final top = inPanel ? 0.0 : MediaQuery.paddingOf(context).top;
+    return Container(
+      decoration: const BoxDecoration(gradient: AppColors.greenGradient),
+      padding: EdgeInsets.fromLTRB(16, top + 8, 16, 22),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              if (!inPanel && (ModalRoute.of(context)?.canPop ?? false))
+                IconButton(
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                      color: AppColors.ivory, size: 20),
+                )
+              else
+                const SizedBox(height: 40),
+            ],
+          ),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.sun, width: 2),
+            ),
+            child: MonogramAvatar(
+              name: v.name,
+              size: 92,
+              background: v.family ? AppColors.sage : AppColors.sand,
+              foreground: v.family ? AppColors.forest : AppColors.goldDeep,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(v.name,
+              textAlign: TextAlign.center,
+              style: AppTypography.serif(26, color: AppColors.ivory, height: 1.15)),
+          const SizedBox(height: 4),
+          Text(
+            [
+              if (v.subtitle.isNotEmpty) v.subtitle else v.mainPurpose,
+              'first came ${Formatters.fullDate(v.first)}',
+            ].join(' · '),
+            textAlign: TextAlign.center,
+            style: text.bodySmall?.copyWith(color: AppColors.ivory.withValues(alpha: 0.8)),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.ivory.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              v.family
+                  ? 'Family visitor'
+                  : v.hereNow
+                      ? 'Here now'
+                      : 'No profile yet',
+              style: const TextStyle(
+                  fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.ivory),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -1,3 +1,4 @@
+import 'package:image_picker/image_picker.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -38,9 +39,19 @@ class GuestsStore extends ChangeNotifier {
       _items
         ..clear()
         ..addEntries(list.map((g) => MapEntry(g.id, g)));
+      // Same photo as before: keep its link, so it isn't downloaded again.
+      final kept = {
+        for (final d in donors)
+          d.id: (() {
+            final old = _donors[d.id];
+            return old != null && old.photoPath == d.photoPath && old.photoUrl != null
+                ? d.copyWith(photoUrl: old.photoUrl)
+                : d;
+          })()
+      };
       _donors
         ..clear()
-        ..addEntries(donors.map((d) => MapEntry(d.id, d)));
+        ..addAll(kept);
       loaded = true;
       error = null;
     } catch (e) {
@@ -211,11 +222,31 @@ class GuestsStore extends ChangeNotifier {
     );
   }
 
-  Future<Donor> saveDonor(Donor d) async {
-    final saved = await api.saveDonor(d);
+  /// Saves the profile; [photo] replaces their photo, [removePhoto]
+  /// takes it off.
+  Future<Donor> saveDonor(Donor d, {XFile? photo, bool removePhoto = false}) async {
+    var saved = await api.saveDonor(d);
+    if (photo != null || (removePhoto && saved.photoPath != null)) {
+      saved = await api.setDonorPhoto(saved, removePhoto ? null : photo);
+    }
     _donors[saved.id] = saved;
     notifyListeners();
     return saved;
+  }
+
+  /// Visitors' birthdays, anniversaries and dates within [days], soonest
+  /// first — for "call to wish" reminders.
+  List<(Donor, Occasion)> occasionsWithin(int days, [DateTime? now]) {
+    final n = now ?? DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    final out = <(Donor, Occasion)>[];
+    for (final d in _donors.values) {
+      for (final o in d.occasions(n)) {
+        if (o.date.difference(today).inDays <= days) out.add((d, o));
+      }
+    }
+    out.sort((a, b) => a.$2.date.compareTo(b.$2.date));
+    return out;
   }
 
   Future<GuestVisit> linkDonor(String visitId, String donorId) =>

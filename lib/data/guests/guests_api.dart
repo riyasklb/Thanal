@@ -1,3 +1,4 @@
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../api/residents_api.dart' show ApiException;
@@ -127,6 +128,22 @@ class GuestsApi {
         heardVia: r['heard_via'] as String? ?? '',
         caresFor: _strings(r['cares_for']),
         storyAt: _time(r['story_at']),
+        photoPath: r['photo_path'] as String?,
+        gender: VisitorGender.from(r['gender']),
+        birthday: YearlyDay.from(r['birth_day'], r['birth_month'], r['birth_year']),
+        anniversary: YearlyDay.from(
+            r['anniversary_day'], r['anniversary_month'], r['anniversary_year']),
+        whatsapp: r['whatsapp'] as String? ?? '',
+        altPhone: r['alt_phone'] as String? ?? '',
+        address: r['address'] as String? ?? '',
+        occupation: r['occupation'] as String? ?? '',
+        languages: _strings(r['languages']),
+        preferredContact: ContactWay.from(r['preferred_contact']),
+        skills: _strings(r['skills']),
+        family: [
+          for (final x in (r['family'] as List? ?? const []))
+            if (x is Map) FamilyMember.fromJson(x),
+        ],
       );
 
   Map<String, dynamic> _donorRow(Donor d) => {
@@ -151,6 +168,21 @@ class GuestsApi {
         'heard_via': d.heardVia,
         'cares_for': d.caresFor,
         'story_at': _iso(d.storyAt),
+        'gender': d.gender.db,
+        'birth_day': d.birthday?.day,
+        'birth_month': d.birthday?.month,
+        'birth_year': d.birthday?.year,
+        'anniversary_day': d.anniversary?.day,
+        'anniversary_month': d.anniversary?.month,
+        'anniversary_year': d.anniversary?.year,
+        'whatsapp': d.whatsapp == d.phone ? '' : d.whatsapp.trim(),
+        'alt_phone': d.altPhone.trim(),
+        'address': d.address.trim(),
+        'occupation': d.occupation.trim(),
+        'languages': d.languages,
+        'preferred_contact': d.preferredContact.db,
+        'skills': d.skills,
+        'family': [for (final f in d.family) f.toJson()],
       };
 
   // ------------------------------------------------------------- Errors
@@ -339,7 +371,13 @@ class GuestsApi {
   Future<List<Donor>> listDonors() async {
     try {
       final rows = await _db.from('donors').select().order('name', ascending: true);
-      return [for (final r in rows) _donor(r)];
+      final list = [for (final r in rows) _donor(r)];
+      final links = await _photoLinks(
+          list.map((d) => d.photoPath).whereType<String>().toList());
+      return [
+        for (final d in list)
+          d.photoPath == null ? d : d.copyWith(photoUrl: links[d.photoPath])
+      ];
     } catch (e) {
       _fail(e, 'Couldn’t load the donor profiles.');
     }
@@ -373,9 +411,62 @@ class GuestsApi {
               .eq('id', int.parse(d.id))
               .select()
               .single();
-      return _donor(row);
+      final saved = _donor(row);
+      if (saved.photoPath == null) return saved;
+      final links = await _photoLinks([saved.photoPath!]);
+      return saved.copyWith(photoUrl: links[saved.photoPath]);
     } catch (e) {
       _fail(e, 'Couldn’t save the profile. Please try again.');
+    }
+  }
+
+  // ----------------------------------------------------------- Photos
+
+  static const _photos = 'visitor-photos';
+
+  Future<Map<String, String>> _photoLinks(List<String> paths) async {
+    if (paths.isEmpty) return const {};
+    try {
+      final res = await _db.storage
+          .from(_photos)
+          .createSignedUrlsResult(paths, 60 * 60 * 24 * 7);
+      return {for (final r in res.whereType<SignedUrlSuccess>()) r.path: r.signedUrl};
+    } catch (_) {
+      return const {}; // initials are better than no list
+    }
+  }
+
+  /// Puts a new photo on a saved profile (the old one is removed).
+  Future<Donor> setDonorPhoto(Donor d, XFile? file) async {
+    try {
+      String? path;
+      if (file != null) {
+        final name = file.name.toLowerCase();
+        final ext = name.endsWith('.png') ? 'png' : name.endsWith('.webp') ? 'webp' : 'jpg';
+        path = '${d.id}/${DateTime.now().millisecondsSinceEpoch}.$ext';
+        await _db.storage.from(_photos).uploadBinary(
+              path,
+              await file.readAsBytes(),
+              fileOptions: FileOptions(
+                  contentType: ext == 'jpg' ? 'image/jpeg' : 'image/$ext', upsert: true),
+            );
+      }
+      final row = await _db
+          .from('donors')
+          .update({'photo_path': path})
+          .eq('id', int.parse(d.id))
+          .select()
+          .single();
+      final old = d.photoPath;
+      if (old != null && old != path) {
+        _db.storage.from(_photos).remove([old]).catchError((_) => <FileObject>[]);
+      }
+      final saved = _donor(row);
+      if (path == null) return saved;
+      final links = await _photoLinks([path]);
+      return saved.copyWith(photoUrl: links[path]);
+    } catch (e) {
+      _fail(e, 'Couldn’t save the photo. Please try again.');
     }
   }
 

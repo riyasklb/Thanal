@@ -1121,12 +1121,33 @@ class _DonorName extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (guest.donorId == null) return Text(guest.who, style: style);
+    // Their birthday or anniversary today: say so, so the gate can wish them.
+    final donor = AppScope.of(context).guests.donorById(guest.donorId);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final occasion = donor?.occasions(now).where((o) =>
+        o.date.difference(today).inDays == 0 && o.kind != 'remember').firstOrNull;
     return Row(
       children: [
         Flexible(
           child: Text(guest.who,
               maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
         ),
+        if (occasion != null) ...[
+          const SizedBox(width: 6),
+          Tooltip(
+            message: '${occasion.title} today',
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.sun,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(occasion.kind == 'anniversary' ? '💐 Anniversary' : '🎂 ${occasion.kind == 'family' ? 'Family' : 'Birthday'}',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.forest)),
+            ),
+          ),
+        ],
         const SizedBox(width: 4),
         const Icon(Icons.chevron_right_rounded,
             size: 18, color: AppColors.primary),

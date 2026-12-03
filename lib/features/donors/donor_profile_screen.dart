@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/throttled_network_image.dart';
 import '../../data/guests/donor.dart';
 import '../../data/guests/guest_visit.dart';
 import '../../data/insights/insights.dart';
@@ -62,6 +63,18 @@ class DonorProfileScreen extends StatelessWidget {
       (byYear[g.checkIn!.year] ??= []).add(g);
     }
     final canContact = d.okToContact && d.phone.length == 10;
+    final canWhatsApp = d.okToContact && d.whatsappNumber.length == 10;
+    final occasions = d.occasions(now);
+    final today0 = DateTime(now.year, now.month, now.day);
+    final todays = [
+      for (final o in occasions)
+        if (o.date.difference(today0).inDays == 0) o
+    ];
+    final soon = [
+      for (final o in occasions)
+        if (o.date.difference(today0).inDays <= 60) o
+    ].take(4).toList();
+    final level = supporterLevel(d, s, now);
 
     return Scaffold(
       backgroundColor: AppColors.ivory,
@@ -95,7 +108,37 @@ class DonorProfileScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                  DonorAvatar(donor: d, size: 76),
+                  GestureDetector(
+                    onTap: d.photoUrl == null
+                        ? () => showDonorForm(context, existing: d)
+                        : () => _viewPhoto(context, d),
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.sun, width: 2),
+                      ),
+                      child: Hero(
+                        tag: 'visitor-photo-${d.id}',
+                        child: DonorAvatar(donor: d, size: 100),
+                      ),
+                    ),
+                  ),
+                  if (todays.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.sun,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        '${todays.first.kind == 'birthday' ? '🎂' : '🎉'}  ${todays.first.title} today!',
+                        style: text.labelLarge?.copyWith(
+                            color: AppColors.forest, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Text(d.who,
                       textAlign: TextAlign.center,
@@ -106,13 +149,43 @@ class DonorProfileScreen extends StatelessWidget {
                         if (d.organisation.isNotEmpty) d.name,
                         d.kind.label,
                         if (d.place.isNotEmpty) d.place,
+                        if (d.ageOn(now) != null) '${d.ageOn(now)} yrs',
                         'since ${d.since.year}',
                       ].join(' · '),
                       textAlign: TextAlign.center,
                       style: text.bodySmall?.copyWith(
                           color: AppColors.ivory.withValues(alpha: 0.8))),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (level != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.gold.withValues(alpha: 0.28),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppColors.sun.withValues(alpha: 0.6)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(level.$2, size: 14, color: AppColors.sun),
+                              const SizedBox(width: 5),
+                              Text(level.$1,
+                                  style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.ivory)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                   if (d.tags.isNotEmpty || d.anonymous) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 6),
                     Wrap(
                       alignment: WrapAlignment.center,
                       spacing: 6,
@@ -138,9 +211,9 @@ class DonorProfileScreen extends StatelessWidget {
                       _HeaderAction(
                         icon: Icons.chat_outlined,
                         label: 'WhatsApp',
-                        onTap: canContact
-                            ? () => _launch(
-                                context, Uri.parse('https://wa.me/91${d.phone}'))
+                        onTap: canWhatsApp
+                            ? () => _launch(context,
+                                Uri.parse('https://wa.me/91${d.whatsappNumber}'))
                             : null,
                       ),
                       _HeaderAction(
@@ -188,6 +261,59 @@ class DonorProfileScreen extends StatelessWidget {
                     text: 'Asked not to be contacted — no calls or WhatsApp.',
                   ),
                 ],
+                if (soon.isNotEmpty)
+                  ProfileSection(
+                    title: 'Coming up',
+                    subtitle: 'Call or message to wish them',
+                    child: InfoCard(children: [
+                      for (final (i, o) in soon.indexed)
+                        _OccasionRow(
+                          occasion: o,
+                          days: o.date.difference(today0).inDays,
+                          last: i == soon.length - 1,
+                          onWish: canWhatsApp
+                              ? () => _launch(
+                                  context,
+                                  Uri.parse(
+                                      'https://wa.me/91${d.whatsappNumber}?text=${Uri.encodeComponent(wishText(d, o))}'))
+                              : canContact
+                                  ? () => _launch(context, Uri.parse('tel:${d.phone}'))
+                                  : null,
+                          wishByCall: !canWhatsApp,
+                          onBook: () => showGuestSheet(context,
+                              booking: true, donor: d, date: o.date),
+                        ),
+                    ]),
+                  ),
+                if (d.completeness < 100)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                    child: _Completeness(donor: d),
+                  ),
+                ProfileSection(
+                  title: 'About',
+                  actionLabel: 'Edit',
+                  actionIcon: Icons.edit_outlined,
+                  onAction: () => showDonorForm(context, existing: d),
+                  child: _About(donor: d, now: now),
+                ),
+                if (d.family.isNotEmpty)
+                  ProfileSection(
+                    title: 'Family',
+                    child: InfoCard(children: [
+                      for (final (i, f) in d.family.indexed)
+                        _FamilyRow(member: f, now: now, last: i == d.family.length - 1),
+                    ]),
+                  ),
+                if (d.skills.isNotEmpty)
+                  ProfileSection(
+                    title: 'Can help with',
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [for (final k in d.skills) TagChip(k)],
+                    ),
+                  ),
                 ProfileSection(
                   title: 'Why they give',
                   subtitle: d.hasStory ? 'Shared with their OK' : null,
@@ -268,22 +394,23 @@ class DonorProfileScreen extends StatelessWidget {
                           ],
                         ),
                 ),
-                if (d.phone.isNotEmpty || d.email.isNotEmpty)
+                if (_contacts(d).isNotEmpty)
                   ProfileSection(
                     title: 'Contact',
+                    subtitle: d.preferredContact == ContactWay.none
+                        ? null
+                        : 'Prefers ${d.preferredContact.label.toLowerCase()}',
                     child: InfoCard(children: [
-                      if (d.phone.isNotEmpty)
-                        FactRow(
-                            icon: Icons.call_outlined,
-                            label: 'Phone',
-                            value: d.phone,
-                            last: d.email.isEmpty),
-                      if (d.email.isNotEmpty)
-                        FactRow(
-                            icon: Icons.mail_outline_rounded,
-                            label: 'Email',
-                            value: d.email,
-                            last: true),
+                      for (final (i, row) in _contacts(d).indexed)
+                        _LinkRow(
+                          icon: row.$1,
+                          label: row.$2,
+                          value: row.$3,
+                          last: i == _contacts(d).length - 1,
+                          onTap: d.okToContact || row.$2 == 'Address'
+                              ? () => _launch(context, row.$4)
+                              : null,
+                        ),
                     ]),
                   ),
               ],
@@ -647,6 +774,358 @@ class _StoryCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Phone, WhatsApp, other phone, email and address — what to tap.
+List<(IconData, String, String, Uri)> _contacts(Donor d) => [
+      if (d.phone.isNotEmpty)
+        (Icons.call_outlined, 'Phone', d.phone, Uri.parse('tel:${d.phone}')),
+      if (d.whatsapp.isNotEmpty)
+        (Icons.chat_outlined, 'WhatsApp', d.whatsapp, Uri.parse('https://wa.me/91${d.whatsapp}')),
+      if (d.altPhone.isNotEmpty)
+        (Icons.phone_in_talk_outlined, 'Other phone', d.altPhone, Uri.parse('tel:${d.altPhone}')),
+      if (d.email.isNotEmpty)
+        (Icons.mail_outline_rounded, 'Email', d.email, Uri.parse('mailto:${d.email}')),
+      if (d.address.isNotEmpty)
+        (
+          Icons.home_outlined,
+          'Address',
+          d.address,
+          Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(d.address)}')
+        ),
+    ];
+
+/// Their photo, full screen.
+void _viewPhoto(BuildContext context, Donor d) {
+  final url = d.photoUrl;
+  if (url == null) return;
+  Navigator.of(context).push(PageRouteBuilder<void>(
+    opaque: false,
+    barrierColor: Colors.black,
+    pageBuilder: (_, __, ___) => Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: Text(d.who, style: const TextStyle(color: Colors.white)),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              Navigator.of(context).pop();
+              showDonorForm(context, existing: d);
+            },
+            icon: const Icon(Icons.edit_outlined, color: Colors.white),
+            label: const Text('Change', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+      body: Center(
+        child: InteractiveViewer(
+          maxScale: 4,
+          child: Hero(
+            tag: 'visitor-photo-${d.id}',
+            child: Image(image: ThrottledNetworkImage(url)),
+          ),
+        ),
+      ),
+    ),
+    transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
+  ));
+}
+
+class _OccasionRow extends StatelessWidget {
+  const _OccasionRow({
+    required this.occasion,
+    required this.days,
+    required this.last,
+    required this.onWish,
+    required this.wishByCall,
+    required this.onBook,
+  });
+  final Occasion occasion;
+  final int days;
+  final bool last;
+  final VoidCallback? onWish;
+  final bool wishByCall;
+  final VoidCallback onBook;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final o = occasion;
+    final close = days <= 7;
+    final turning = o.turning != null && o.turning! > 0
+        ? (o.kind == 'anniversary' ? ' · ${o.turning} years' : ' · turns ${o.turning}')
+        : '';
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: BoxDecoration(
+                  color: days == 0 ? AppColors.sun : close ? AppColors.sand : AppColors.cream,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  children: [
+                    Text('${o.date.day}',
+                        style: text.titleMedium?.copyWith(fontWeight: FontWeight.w800, height: 1.1)),
+                    Text(Formatters.monthsShort[o.date.month - 1],
+                        style: text.labelSmall?.copyWith(fontSize: 10, color: AppColors.goldDeep)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(o.icon, size: 16, color: AppColors.goldDeep),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(o.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ),
+                    Text('${whenLabel(days)[0].toUpperCase()}${whenLabel(days).substring(1)}$turning',
+                        style: text.bodySmall?.copyWith(
+                            color: close ? AppColors.goldDeep : null,
+                            fontWeight: close ? FontWeight.w700 : null)),
+                  ],
+                ),
+              ),
+              if (onWish != null)
+                FilledButton.tonalIcon(
+                  onPressed: onWish,
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: AppColors.sage,
+                    foregroundColor: AppColors.forest,
+                  ),
+                  icon: Icon(wishByCall ? Icons.call_outlined : Icons.chat_outlined, size: 16),
+                  label: const Text('Wish'),
+                ),
+              IconButton(
+                tooltip: 'Book a visit on this day',
+                onPressed: onBook,
+                icon: const Icon(Icons.event_available_outlined, color: AppColors.primary),
+              ),
+            ],
+          ),
+        ),
+        if (!last) const Divider(indent: 70, endIndent: 14, height: 1),
+      ],
+    );
+  }
+}
+
+class _Completeness extends StatelessWidget {
+  const _Completeness({required this.donor});
+  final Donor donor;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final d = donor;
+    final pct = d.completeness;
+    final missing = d.missingDetails;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.hairline),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 52,
+            height: 52,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox.expand(
+                  child: CircularProgressIndicator(
+                    value: pct / 100,
+                    strokeWidth: 5,
+                    backgroundColor: AppColors.cream,
+                    color: pct >= 70 ? AppColors.success : AppColors.gold,
+                  ),
+                ),
+                Text('$pct%', style: text.labelMedium?.copyWith(fontWeight: FontWeight.w800)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(pct >= 70 ? 'Profile nearly complete' : 'Get to know them better',
+                    style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text('Add ${missing.take(3).join(', ')}${missing.length > 3 ? '…' : ''}',
+                    style: text.bodySmall),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => showDonorForm(context, existing: d),
+            style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+            child: const Text('Complete'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _About extends StatelessWidget {
+  const _About({required this.donor, required this.now});
+  final Donor donor;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = donor;
+    final rows = <(IconData, String, String)>[
+      if (d.birthday != null)
+        (
+          Icons.cake_outlined,
+          d.kind == DonorKind.organisation ? 'Founding day' : 'Birthday',
+          '${d.birthday!.label()}${d.ageOn(now) != null ? ' · ${d.ageOn(now)} years' : ''}'
+        ),
+      if (d.anniversary != null)
+        (
+          Icons.favorite_border_rounded,
+          'Wedding day',
+          '${d.anniversary!.label()}${d.anniversary!.year != null ? ' · ${now.year - d.anniversary!.year!} years' : ''}'
+        ),
+      if (d.gender != VisitorGender.none) (Icons.person_outline_rounded, 'Gender', d.gender.label),
+      if (d.occupation.isNotEmpty) (Icons.work_outline_rounded, 'Occupation', d.occupation),
+      if (d.languages.isNotEmpty) (Icons.translate_rounded, 'Speaks', d.languages.join(', ')),
+      if (d.place.isNotEmpty) (Icons.location_on_outlined, 'From', d.place),
+      if (d.heardVia.isNotEmpty) (Icons.campaign_outlined, 'Heard of us', d.heardVia),
+      (Icons.calendar_month_outlined, 'With us since', Formatters.fullDate(d.since)),
+    ];
+    return InfoCard(children: [
+      for (final (i, r) in rows.indexed)
+        FactRow(icon: r.$1, label: r.$2, value: r.$3, last: i == rows.length - 1),
+    ]);
+  }
+}
+
+class _FamilyRow extends StatelessWidget {
+  const _FamilyRow({required this.member, required this.now, required this.last});
+  final FamilyMember member;
+  final DateTime now;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final f = member;
+    final b = f.birthday;
+    final days = b?.daysFrom(now);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: AppColors.blush,
+                child: Text(f.name.isEmpty ? '?' : f.name.characters.first.toUpperCase(),
+                    style: const TextStyle(color: AppColors.attention, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(f.name, style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    if (f.relation.isNotEmpty) Text(f.relation, style: text.bodySmall),
+                  ],
+                ),
+              ),
+              if (b != null)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.cake_outlined, size: 14, color: AppColors.goldDeep),
+                        const SizedBox(width: 4),
+                        Text(b.label(withYear: false), style: text.labelMedium),
+                      ],
+                    ),
+                    Text(whenLabel(days!),
+                        style: text.bodySmall?.copyWith(
+                            fontSize: 11.5,
+                            color: days <= 7 ? AppColors.goldDeep : null,
+                            fontWeight: days <= 7 ? FontWeight.w700 : null)),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        if (!last) const Divider(indent: 62, endIndent: 14, height: 1),
+      ],
+    );
+  }
+}
+
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.last,
+    this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool last;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      children: [
+        InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, size: 18, color: AppColors.goldDeep),
+                const SizedBox(width: 10),
+                SizedBox(width: 96, child: Text(label, style: text.bodySmall)),
+                Expanded(child: Text(value, style: text.labelLarge?.copyWith(fontSize: 13.5))),
+                if (onTap != null)
+                  const Icon(Icons.open_in_new_rounded, size: 16, color: AppColors.muted),
+              ],
+            ),
+          ),
+        ),
+        if (!last) const Divider(indent: 42, endIndent: 14, height: 1),
+      ],
     );
   }
 }

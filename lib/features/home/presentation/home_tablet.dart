@@ -11,6 +11,7 @@ import '../../../core/widgets/side_nav.dart';
 import '../../../data/events/house_event.dart';
 import '../../../data/models.dart';
 import '../../events/event_parts.dart';
+import '../../help/help_center_screen.dart';
 import 'widgets/hero_art.dart';
 import 'widgets/waving_hand.dart';
 
@@ -341,6 +342,14 @@ class _Hero extends StatelessWidget {
             right: 28,
             child: Row(
               children: [
+                _RoundButton(
+                  key: const ValueKey('home-help'),
+                  onTap: () => HelpCenterScreen.open(context),
+                  semanticLabel: 'Help Centre',
+                  child: const Icon(Icons.help_outline_rounded,
+                      size: 28, color: AppColors.charcoal),
+                ),
+                const SizedBox(width: 14),
                 _RoundButton(
                   key: const ValueKey('home-bell'),
                   onTap: onNotifications,

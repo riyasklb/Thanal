@@ -29,6 +29,7 @@ import '../team/team_screen.dart';
 import '../visitors/visitors_screen.dart';
 import '../assets/assets_screen.dart';
 import '../events/events_screen.dart';
+import '../help/help_center_screen.dart';
 
 /// What a role needs to see a module.
 enum _Needs { any, health, donations, admin }
@@ -248,6 +249,8 @@ class MoreScreen extends StatelessWidget {
     ];
     final youPart = <Widget>[
           group('You', const [
+            _Module('Help Centre', 'Guides, common questions and who to ask',
+                Icons.support_agent_rounded, AppColors.sage, AppColors.primary),
             _Module('My profile', 'Photo, contacts and emergency contact',
                 Icons.badge_outlined, AppColors.sage, AppColors.forest),
             _Module('My role & access', 'What you can do, who looks after the rest',
@@ -602,6 +605,7 @@ class _ModuleRow extends StatelessWidget {
         'Team' => TeamScreen.open(context),
         'Logins & roles' => LoginsScreen.open(context),
         'Activity log' => ActivityScreen.open(context),
+        'Help Centre' => HelpCenterScreen.open(context),
         'My profile' => MyProfileScreen.open(context),
         'My role & access' => WelcomeTour.open(context),
         'Change my PIN' => _changePin(context),

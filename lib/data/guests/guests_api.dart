@@ -77,7 +77,41 @@ class GuestsApi {
       checkedInBy: r['checked_in_by'] as String?,
       checkedOutBy: r['checked_out_by'] as String?,
       receivedBy: r['received_by'] as String?,
+      autoCheckedOut: r['auto_checked_out'] as bool? ?? false,
     );
+  }
+
+  // ------------------------------------------------------ auto check-out
+
+  /// Hours after which visitors are checked out automatically (null = off).
+  Future<int?> autoCheckoutHours() async {
+    final row = await _db
+        .from('house_settings')
+        .select('auto_checkout_hours')
+        .eq('id', 1)
+        .maybeSingle();
+    return row == null ? 4 : row['auto_checkout_hours'] as int?;
+  }
+
+  Future<void> setAutoCheckoutHours(int? hours) async {
+    try {
+      await _db
+          .from('house_settings')
+          .update({'auto_checkout_hours': hours}).eq('id', 1);
+    } catch (_) {
+      throw 'Couldn’t save. Only managers can change this.';
+    }
+  }
+
+  /// Checks out anyone past the limit now (the server also does this every
+  /// 5 minutes). Returns how many were checked out.
+  Future<int> runAutoCheckOut() async {
+    final r = await _db.rpc('run_auto_check_out');
+    if (r is Map) {
+      return ((r['guests'] as num?) ?? 0).toInt() +
+          ((r['family'] as num?) ?? 0).toInt();
+    }
+    return 0;
   }
 
   /// Fields a new record carries (status, numbers and times are set by

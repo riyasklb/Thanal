@@ -110,7 +110,11 @@ class GuestVisit {
     this.checkedInBy,
     this.checkedOutBy,
     this.receivedBy,
+    this.autoCheckedOut = false,
   });
+
+  /// Checked out by the house after the time limit, not by a person.
+  final bool autoCheckedOut;
 
   /// Login ids, stamped by the database: who made the record, let them in,
   /// saw them out, and received what they gave.
@@ -226,6 +230,7 @@ class GuestVisit {
         checkedInBy: checkedInBy,
         checkedOutBy: checkedOutBy,
         receivedBy: receivedBy,
+        autoCheckedOut: autoCheckedOut,
         thanked: thanked ?? this.thanked,
         donorId: donorId ?? this.donorId,
         inPerson: inPerson,

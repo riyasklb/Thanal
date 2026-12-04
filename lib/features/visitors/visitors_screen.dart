@@ -24,6 +24,7 @@ import '../residents/widgets/profile_parts.dart';
 import '../shared/page_header.dart';
 import 'guest_sheets.dart';
 import 'visitor_records_screen.dart';
+import 'auto_checkout.dart';
 
 /// Gate & reception: everyone who comes in — family visiting a resident,
 /// and guests visiting the house (donors, meal sponsors, groups, volunteers).
@@ -177,6 +178,10 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
                           })),
                 ],
               ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: AutoCheckoutBar(),
             ),
             if (board) ...[
               // Tablet: today's gate as a board — who is in, who is coming.
@@ -677,6 +682,10 @@ class _GuestNowCard extends StatelessWidget {
                 ),
             ],
           ),
+          Padding(
+            padding: const EdgeInsets.only(left: 13),
+            child: AutoOutHint(checkIn: g.checkIn!),
+          ),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
@@ -913,7 +922,9 @@ class _GuestHistoryTile extends StatelessWidget {
                   ByLine(g.receivedBy, verb: 'Received by')
                 else
                   ByLine(g.checkedInBy ?? g.by, verb: 'Let in by'),
-                if (g.checkOut != null &&
+                if (g.autoCheckedOut && g.checkOut != null)
+                  AutoCheckedOutLine(checkIn: g.checkIn!, checkOut: g.checkOut!)
+                else if (g.checkOut != null &&
                     g.checkedOutBy != null &&
                     g.checkedOutBy != (g.receivedBy ?? g.checkedInBy ?? g.by))
                   ByLine(g.checkedOutBy,
@@ -979,6 +990,8 @@ class _FamilyHistoryTile extends StatelessWidget {
                         '${v.relation} · ${v.purpose.label} · ${Formatters.time(v.checkIn)}${v.checkOut == null ? '' : ' · ${Formatters.duration(v.duration)}'}',
                         style: text.bodySmall?.copyWith(fontSize: 12.5)),
                     ByLine(v.by, verb: 'Let in by'),
+                    if (v.autoCheckedOut && v.checkOut != null)
+                      AutoCheckedOutLine(checkIn: v.checkIn, checkOut: v.checkOut!),
                   ],
                 ),
               ),
@@ -1088,6 +1101,7 @@ class _LiveRow extends StatelessWidget {
                         'In since ${Formatters.time(visit.checkIn)} · ${Formatters.duration(visit.duration)}',
                         style: text.labelMedium?.copyWith(
                             fontSize: 11.5, color: AppColors.forest)),
+                    AutoOutHint(checkIn: visit.checkIn),
                   ],
                 ),
               ),

@@ -37,11 +37,40 @@ class GuestsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Visitors still in the house after this many hours are checked out
+  /// automatically by the server (null = off). Managers can change it.
+  int? autoCheckoutHours = 4;
+
+  /// When this visit will be checked out automatically (null = never).
+  DateTime? autoOutAt(DateTime checkIn) => autoCheckoutHours == null
+      ? null
+      : checkIn.add(Duration(hours: autoCheckoutHours!));
+
+  Future<void> setAutoCheckout(int? hours) async {
+    await api.setAutoCheckoutHours(hours);
+    autoCheckoutHours = hours;
+    notifyListeners();
+    // A shorter limit may mean some visitors are already past it.
+    try {
+      await api.runAutoCheckOut();
+    } catch (_) {}
+  }
+
   Future<void> load({bool quiet = false}) async {
     if (!quiet) {
       loading = true;
       notifyListeners();
     }
+    // Anyone past the time limit is checked out first, so the list is right
+    // even if the 5-minute server job hasn't run yet.
+    if (!quiet) {
+      try {
+        await api.runAutoCheckOut();
+      } catch (_) {}
+    }
+    try {
+      autoCheckoutHours = await api.autoCheckoutHours();
+    } catch (_) {}
     try {
       final list = await api.list();
       final donors = await api.listDonors();

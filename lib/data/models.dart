@@ -540,11 +540,15 @@ class Visit {
     this.notes = '',
     this.by,
     this.checkedOutBy,
+    this.autoCheckedOut = false,
   });
 
   /// Who checked the visitor in, and who saw them out.
   final String? by;
   final String? checkedOutBy;
+
+  /// Checked out by the house after the time limit, not by a person.
+  final bool autoCheckedOut;
 
   final String id;
   final String residentId;
@@ -569,6 +573,7 @@ class Visit {
         notes: notes ?? this.notes,
         by: by,
         checkedOutBy: checkedOutBy,
+        autoCheckedOut: autoCheckedOut,
       );
 }
 

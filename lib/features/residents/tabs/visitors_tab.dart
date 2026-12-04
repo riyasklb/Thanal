@@ -13,6 +13,7 @@ import '../../../state/app_scope.dart';
 import '../sheets/visitor_sheets.dart';
 import '../../shared/by_line.dart';
 import '../widgets/profile_parts.dart';
+import '../../visitors/auto_checkout.dart';
 
 List<Widget> visitorsTab(BuildContext context, Resident r) {
   final text = Theme.of(context).textTheme;
@@ -400,7 +401,9 @@ class _VisitRow extends StatelessWidget {
                         '${Formatters.dayDate(v.checkIn)} · ${Formatters.time(v.checkIn)} · ${Formatters.duration(v.duration)}',
                         style: text.bodySmall?.copyWith(fontSize: 12)),
                     ByLine(v.by, verb: 'Let in by'),
-                    if (v.checkOut != null && v.checkedOutBy != v.by)
+                    if (v.autoCheckedOut && v.checkOut != null)
+                      AutoCheckedOutLine(checkIn: v.checkIn, checkOut: v.checkOut!)
+                    else if (v.checkOut != null && v.checkedOutBy != v.by)
                       ByLine(v.checkedOutBy, verb: 'Seen out by', at: v.checkOut, timeOnly: true),
                     if (v.notes.isNotEmpty)
                       Padding(

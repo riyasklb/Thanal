@@ -232,6 +232,7 @@ class ResidentsApi {
             notes: v['notes'] as String? ?? '',
             by: v['created_by'] as String?,
             checkedOutBy: v['checked_out_by'] as String?,
+            autoCheckedOut: v['auto_checked_out'] as bool? ?? false,
           ),
       ]..sort((a, b) => b.checkIn.compareTo(a.checkIn)),
       timeline: [

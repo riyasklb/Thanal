@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -96,13 +98,18 @@ class TabletHome extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       final contentW = box.maxWidth - 2 * _side;
       final twoColumns = contentW >= 760;
+      // Smaller iPads (1024 × 768 — iPad, iPad Air 2, Pro 9.7"): tighter
+      // figures, a smaller play button, shorter cards.
+      final compact = contentW < 960;
       final heroH = (box.maxHeight * 0.5).clamp(330.0, 440.0);
-      final statsH = 100.0 * scale;
+      final statsH = (compact ? 92.0 : 100.0) * scale;
 
-      // Moments tiles are square-ish; the event card matches their height.
+      // Moments tiles are square-ish; the event card matches their height,
+      // but never shorter than its date tile and three lines need.
       final momentsW =
           twoColumns ? (contentW - 28) * 11 / 20 : contentW;
-      final tileH = ((momentsW - 3 * 12) / 4).clamp(110.0, 170.0);
+      final tileH = math.max(
+          ((momentsW - 3 * 12) / 4).clamp(110.0, 170.0), 132.0 * scale);
 
       final momentsBox = _MomentsSection(
         moments: _tiles,
@@ -141,6 +148,7 @@ class TabletHome extends StatelessWidget {
                     photo: photo,
                     unreadCount: unreadCount,
                     image: heroImage,
+                    compact: compact,
                     onNotifications: onNotifications,
                     onProfile: onProfile,
                     onPlay: onPlay,
@@ -151,7 +159,8 @@ class TabletHome extends StatelessWidget {
                   right: _side,
                   bottom: 0,
                   height: statsH,
-                  child: _StatsCard(stats: stats, onDetails: onDetails),
+                  child: _StatsCard(
+                      stats: stats, onDetails: onDetails, compact: compact),
                 ),
               ],
             ),
@@ -209,8 +218,10 @@ class _Hero extends StatelessWidget {
     required this.onNotifications,
     required this.onProfile,
     required this.onPlay,
+    this.compact = false,
   });
 
+  final bool compact;
   final double height;
   final double overlap;
   final String houseName;
@@ -271,14 +282,17 @@ class _Hero extends StatelessWidget {
               ),
             ),
           ),
-          // Brand + greeting
+          // Brand + greeting (clear of the buttons and the play pill)
           Padding(
-            padding: EdgeInsets.fromLTRB(36, top + 22, 36, overlap + 22),
+            padding: EdgeInsets.fromLTRB(
+                36, top + 22, compact ? 240 : 320, overlap + 22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(houseName,
-                    style: AppTypography.serif(30,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.serif(compact ? 26 : 30,
                         color: Colors.white, height: 1.05)),
                 const SizedBox(height: 4),
                 Row(
@@ -287,15 +301,20 @@ class _Hero extends StatelessWidget {
                     Icon(Icons.location_on_rounded,
                         size: 15, color: Colors.white.withValues(alpha: 0.8)),
                     const SizedBox(width: 4),
-                    Text(place,
+                    Flexible(
+                      child: Text(place,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
                             fontSize: 14,
                             color: Colors.white.withValues(alpha: 0.85))),
+                    ),
                   ],
                 ),
                 const Spacer(),
                 Text('${Formatters.greeting()},',
-                    style: AppTypography.serif(32,
+                    maxLines: 1,
+                    style: AppTypography.serif(compact ? 28 : 32,
                         color: Colors.white,
                         weight: FontWeight.w500,
                         height: 1.15)),
@@ -308,14 +327,14 @@ class _Hero extends StatelessWidget {
                         child: Text(firstName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTypography.serif(58,
+                            style: AppTypography.serif(compact ? 48 : 58,
                                 color: Colors.white,
                                 weight: FontWeight.w800,
                                 height: 1.08,
                                 letterSpacing: -0.8)),
                       ),
                       const SizedBox(width: 12),
-                      const WavingHand(size: 44),
+                      WavingHand(size: compact ? 36 : 44),
                     ],
                   ),
                 ),
@@ -323,10 +342,14 @@ class _Hero extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Together for a happier tomorrow',
+                    Flexible(
+                      child: Text('Together for a happier tomorrow',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
-                            fontSize: 16,
+                            fontSize: compact ? 15 : 16,
                             color: Colors.white.withValues(alpha: 0.92))),
+                    ),
                     const SizedBox(width: 8),
                     const Icon(Icons.favorite_border_rounded,
                         size: 18, color: AppColors.sun),
@@ -403,13 +426,13 @@ class _Hero extends StatelessWidget {
           ),
           // Explore Our Home
           Positioned(
-            right: 40,
-            bottom: overlap + height * 0.2,
+            right: compact ? 28 : 40,
+            bottom: overlap + height * (compact ? 0.16 : 0.2),
             child: Pressable(
               onTap: onPlay,
               semanticLabel: 'Explore Our Home, play video',
               child: Container(
-                padding: const EdgeInsets.fromLTRB(6, 6, 26, 6),
+                padding: EdgeInsets.fromLTRB(5, 5, compact ? 18 : 26, 5),
                 decoration: BoxDecoration(
                   color: SideNav.color.withValues(alpha: 0.78),
                   borderRadius: BorderRadius.circular(999),
@@ -428,17 +451,17 @@ class _Hero extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: 54,
-                      height: 54,
+                      width: compact ? 44 : 54,
+                      height: compact ? 44 : 54,
                       decoration: const BoxDecoration(
                           color: Colors.white, shape: BoxShape.circle),
-                      child: const Icon(Icons.play_arrow_rounded,
-                          size: 32, color: AppColors.forest),
+                      child: Icon(Icons.play_arrow_rounded,
+                          size: compact ? 26 : 32, color: AppColors.forest),
                     ),
-                    const SizedBox(width: 16),
+                    SizedBox(width: compact ? 12 : 16),
                     Text('Explore Our Home',
                         style: GoogleFonts.inter(
-                            fontSize: 17,
+                            fontSize: compact ? 15 : 17,
                             fontWeight: FontWeight.w600,
                             color: Colors.white)),
                   ],
@@ -512,10 +535,12 @@ class _RoundButton extends StatelessWidget {
 // ------------------------------------------------------------------ Stats
 
 class _StatsCard extends StatelessWidget {
-  const _StatsCard({required this.stats, required this.onDetails});
+  const _StatsCard(
+      {required this.stats, required this.onDetails, this.compact = false});
 
   final List<TabletStat> stats;
   final VoidCallback onDetails;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -541,12 +566,20 @@ class _StatsCard extends StatelessWidget {
                   width: 1,
                   height: 48,
                   color: AppColors.forest.withValues(alpha: 0.12)),
-            Expanded(child: _Stat(stat: stats[i])),
+            Expanded(child: _Stat(stat: stats[i], compact: compact)),
           ],
           Container(
               width: 1,
               height: 48,
               color: AppColors.forest.withValues(alpha: 0.12)),
+          if (compact)
+            IconButton(
+              tooltip: 'View details',
+              onPressed: onDetails,
+              color: AppColors.forest,
+              icon: const Icon(Icons.arrow_forward_rounded, size: 22),
+            )
+          else
           TextButton(
             onPressed: onDetails,
             style: TextButton.styleFrom(
@@ -572,9 +605,10 @@ class _StatsCard extends StatelessWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.stat});
+  const _Stat({required this.stat, this.compact = false});
 
   final TabletStat stat;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -589,12 +623,12 @@ class _Stat extends StatelessWidget {
           label: '${s.value} ${s.label}${s.note == null ? '' : ', ${s.note}'}',
           excludeSemantics: true,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 12),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(s.icon, size: 34, color: AppColors.forest),
-                const SizedBox(width: 14),
+                Icon(s.icon, size: compact ? 26 : 34, color: AppColors.forest),
+                SizedBox(width: compact ? 8 : 14),
                 Flexible(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -604,7 +638,7 @@ class _Stat extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(s.value,
-                            style: AppTypography.figure(32,
+                            style: AppTypography.figure(compact ? 27 : 32,
                                 weight: FontWeight.w700, height: 1.05)),
                       ),
                       const SizedBox(height: 2),
@@ -612,7 +646,7 @@ class _Stat extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.inter(
-                              fontSize: 13.5,
+                              fontSize: compact ? 12.5 : 13.5,
                               fontWeight: FontWeight.w500,
                               color: AppColors.textSecondary)),
                     ],
@@ -882,7 +916,10 @@ class _EventSection extends StatelessWidget {
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     children: [
-                      Container(
+                      // Scales down rather than spilling if the card is short.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Container(
                         width: 70,
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         decoration: BoxDecoration(
@@ -907,6 +944,7 @@ class _EventSection extends StatelessWidget {
                           ],
                         ),
                       ),
+                      ),
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(
@@ -914,7 +952,7 @@ class _EventSection extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(event.title,
-                                maxLines: 2,
+                                maxLines: height < 150 ? 1 : 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.inter(
                                     fontSize: 17,

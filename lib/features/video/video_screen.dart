@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+// ignore: depend_on_referenced_packages
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
@@ -51,7 +53,16 @@ class _VideoScreenState extends State<VideoScreen> {
   @override
   void initState() {
     super.initState();
-    _web = WebViewController()..setJavaScriptMode(JavaScriptMode.unrestricted);
+    // iOS: play the film inside the page, not in the system full-screen
+    // player (which turns to portrait for this reel).
+    final params = WebViewPlatform.instance is WebKitWebViewPlatform
+        ? WebKitWebViewControllerCreationParams(
+            allowsInlineMediaPlayback: true,
+            mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
+          )
+        : const PlatformWebViewControllerCreationParams();
+    _web = WebViewController.fromPlatformCreationParams(params)
+      ..setJavaScriptMode(JavaScriptMode.unrestricted);
     // macOS's web view can't change its background (it throws "opaque is not
     // implemented on macOS"); the page itself is already black there.
     if (defaultTargetPlatform != TargetPlatform.macOS) {
@@ -111,7 +122,7 @@ class _VideoScreenState extends State<VideoScreen> {
     final href = Uri.encodeComponent(widget.facebookUrl);
     final src = 'https://www.facebook.com/plugins/video.php?href=$href'
         '&show_text=false&width=${size.width.toInt()}'
-        '&height=${size.height.toInt()}';
+        '&height=${size.height.toInt()}&playsinline=1';
     _web.loadHtmlString('''
 <!DOCTYPE html><html><head>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">

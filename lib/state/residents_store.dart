@@ -325,6 +325,9 @@ class ResidentsStore extends ChangeNotifier {
   Future<Resident> addNote(String id, String text) =>
       _apply(api.addNote(id, text), 'Added care note');
 
+  Future<Resident> logJourney(String id, String title, String detail) =>
+      _apply(api.logJourney(id, title, detail));
+
   Future<Resident> addAttachments(String id, List<Attachment> files) =>
       _apply(api.addAttachments(id, files), 'Added documents');
 

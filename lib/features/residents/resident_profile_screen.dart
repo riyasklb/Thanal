@@ -23,6 +23,7 @@ import 'tabs/visitors_tab.dart';
 import 'widgets/profile_parts.dart';
 import 'widgets/resident_photo_viewer.dart';
 import 'edit_resident_screen.dart';
+import 'export/resident_export_sheet.dart';
 
 /// Resident profile — live from the store, so every change made in a sheet
 /// (vitals, visits, conditions, notes) appears instantly.
@@ -178,6 +179,15 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
                   icon: Icons.edit_note_rounded,
                   label: 'Add care note',
                   onTap: () => showAddNoteSheet(context, r),
+                ),
+                const SizedBox(width: 8),
+              ],
+              if (health) ...[
+                _CircleIcon(
+                  key: const ValueKey('export-record'),
+                  icon: Icons.picture_as_pdf_outlined,
+                  label: 'Full record (PDF)',
+                  onTap: () => showResidentExportSheet(context, r),
                 ),
                 const SizedBox(width: 8),
               ],

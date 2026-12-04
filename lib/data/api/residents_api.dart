@@ -807,6 +807,23 @@ class ResidentsApi {
     return _fetch(uuid);
   }
 
+  /// A signed line in the resident's Journey, e.g. "Full record exported".
+  Future<Resident> logJourney(
+      String registerNo, String title, String detail) async {
+    final uuid = _rid(registerNo);
+    try {
+      await _db.from('resident_notes').insert({
+        'resident_id': uuid,
+        'kind': 'edit',
+        'title': title,
+        'detail': detail,
+      });
+    } catch (e) {
+      _fail(e, 'Couldn’t save the note.');
+    }
+    return _fetch(uuid);
+  }
+
   Future<Resident> addAttachments(
       String registerNo, List<Attachment> files) async {
     final uuid = _rid(registerNo);

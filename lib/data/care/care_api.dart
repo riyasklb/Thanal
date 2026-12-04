@@ -64,23 +64,70 @@ class CareApi {
           .select('*, $_reg')
           .gte('day', _day(from))
           .order('at', ascending: true);
-      return [
-        for (final r in rows)
-          DoseRecord(
-            id: r['id'] as String,
-            residentId: _regOf(r),
-            day: DateTime.parse(r['day'] as String),
-            medName: r['med_name'] as String,
-            dose: r['dose'] as String? ?? '',
-            due: _time(r['due'] as String),
-            state: DoseState.values.byName(r['status'] as String),
-            note: r['note'] as String? ?? '',
-            byName: r['by_name'] as String? ?? '',
-            at: _tsOrNull(r['at']),
-          ),
-      ];
+      return [for (final r in rows) _dose(r)];
     } catch (e) {
       _fail(e, 'Couldn’t load the medicine record.');
+    }
+  }
+
+  DoseRecord _dose(Map<String, dynamic> r) => DoseRecord(
+        id: r['id'] as String,
+        residentId: _regOf(r),
+        day: DateTime.parse(r['day'] as String),
+        medName: r['med_name'] as String,
+        dose: r['dose'] as String? ?? '',
+        due: _time(r['due'] as String),
+        state: DoseState.values.byName(r['status'] as String),
+        note: r['note'] as String? ?? '',
+        byName: r['by_name'] as String? ?? '',
+        at: _tsOrNull(r['at']),
+      );
+
+  HospitalTrip _trip(Map<String, dynamic> r) => HospitalTrip(
+        id: r['id'] as String,
+        residentId: _regOf(r),
+        hospital: r['hospital'] as String,
+        reason: r['reason'] as String? ?? '',
+        urgent: r['urgent'] as bool? ?? false,
+        escort: r['escort'] as String? ?? '',
+        leftAt: _ts(r['left_at']),
+        expectedBack: _dateOrNull(r['expected_back']),
+        returnedAt: _tsOrNull(r['returned_at']),
+        outcome: r['outcome'] as String? ?? '',
+      );
+
+  /// Everything on record for one resident, for the full-record PDF:
+  /// every hospital trip and appointment, and the medicine record since
+  /// [dosesFrom].
+  Future<(List<HospitalTrip>, List<CareAppointment>, List<DoseRecord>)>
+      historyOf(String registerNo, {required DateTime dosesFrom}) async {
+    final uuid = residents.dbId(registerNo);
+    try {
+      final r = await Future.wait([
+        _db
+            .from('hospital_trips')
+            .select('*, $_reg')
+            .eq('resident_id', uuid)
+            .order('left_at', ascending: false),
+        _db
+            .from('care_appointments')
+            .select('*, $_reg')
+            .eq('resident_id', uuid)
+            .order('at', ascending: false),
+        _db
+            .from('med_doses')
+            .select('*, $_reg')
+            .eq('resident_id', uuid)
+            .gte('day', _day(dosesFrom))
+            .order('at', ascending: true),
+      ]);
+      return (
+        [for (final x in r[0]) _trip(x)],
+        [for (final x in r[1]) _appointment(x)],
+        [for (final x in r[2]) _dose(x)],
+      );
+    } catch (e) {
+      _fail(e, 'Couldn’t load their care history.');
     }
   }
 

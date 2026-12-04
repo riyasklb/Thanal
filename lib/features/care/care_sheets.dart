@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../residents/edit_resident_screen.dart';
+import '../residents/export/resident_export_sheet.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -1056,6 +1057,10 @@ Future<void> showResidentCareActions(BuildContext context, Resident r) {
               'Edit details', 'Name, age, care type, case details…',
               () => openEditResident(context, r),
               key: const ValueKey('action-edit')),
+          item(Icons.picture_as_pdf_outlined, AppColors.forest,
+              'Full record (PDF)', 'Everything on file — save, print or share',
+              () => showResidentExportSheet(context, r),
+              key: const ValueKey('action-export')),
           if (r.hasLeft) ...[
             if (admin)
               item(Icons.home_rounded, AppColors.success, 'Welcome back',

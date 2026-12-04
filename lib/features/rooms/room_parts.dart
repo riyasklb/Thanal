@@ -109,11 +109,20 @@ String roomSubtitle(Room r) => [
 
 /// One room in a list.
 class RoomRow extends StatelessWidget {
-  const RoomRow({super.key, required this.use, required this.onTap, this.selected = false});
+  const RoomRow({
+    super.key,
+    required this.use,
+    required this.onTap,
+    this.selected = false,
+    this.inArea = false,
+  });
 
   final RoomUse use;
   final VoidCallback onTap;
   final bool selected;
+
+  /// Listed under its care area's heading: show just the room's own name.
+  final bool inArea;
 
   @override
   Widget build(BuildContext context) {
@@ -149,7 +158,7 @@ class RoomRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(r.label,
+                  Text(inArea && r.name.trim().isNotEmpty ? r.name : r.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),

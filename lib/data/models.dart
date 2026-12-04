@@ -7,11 +7,11 @@ import '../core/theme/app_colors.dart';
 enum CareType {
   children('Children', 'Child', Icons.child_care_outlined, AppColors.sand,
       AppColors.goldDeep),
-  elders('Elders', 'Elder', Icons.elderly_outlined, AppColors.sage,
+  elders('Senior citizens', 'Senior citizen', Icons.elderly_outlined, AppColors.sage,
       AppColors.primary),
   palliative('Palliative', 'Palliative care', Icons.healing_outlined,
       AppColors.blush, AppColors.attention),
-  specialNeeds('Special needs', 'Special needs', Icons.accessible_outlined,
+  specialNeeds('Differently-abled', 'Differently-abled', Icons.accessible_outlined,
       AppColors.mist, AppColors.info),
   recovery('Recovery', 'De-addiction', Icons.self_improvement_outlined,
       AppColors.sage, AppColors.forest),

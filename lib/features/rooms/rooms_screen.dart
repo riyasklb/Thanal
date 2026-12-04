@@ -90,13 +90,21 @@ class _RoomsScreenState extends State<RoomsScreen> {
           _Show.spaces => !u.room.hasBeds,
         };
 
-    // Floor by floor; on each floor, sleeping rooms first.
-    final byFloor = <int?, List<RoomUse>>{};
+    // Care area by care area (Senior Living, Children's Home…); in each,
+    // sleeping rooms first. Common spaces come last.
+    final byFloor = <String, List<RoomUse>>{};
     for (final u in board.uses.where(shown)) {
-      (byFloor[u.room.floor] ??= []).add(u);
+      (byFloor[_area(u.room)] ??= []).add(u);
+    }
+    int rank(String a) {
+      final i = _areaOrder.indexOf(a);
+      return i < 0 ? (a == _otherArea ? 98 : 50) : i;
     }
     final floors = byFloor.keys.toList()
-      ..sort((a, b) => (a ?? 99).compareTo(b ?? 99));
+      ..sort((a, b) {
+        final r = rank(a).compareTo(rank(b));
+        return r != 0 ? r : a.compareTo(b);
+      });
     for (final list in byFloor.values) {
       list.sort((a, b) {
         if (a.room.hasBeds != b.room.hasBeds) return a.room.hasBeds ? -1 : 1;
@@ -208,7 +216,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                   message: 'No rooms match this filter.',
                 ),
               for (final f in floors) ...[
-                _FloorHeader(floor: f, uses: byFloor[f]!),
+                _FloorHeader(area: f, uses: byFloor[f]!),
                 Container(
                   margin: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
@@ -224,6 +232,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                         SelectedRow(
                           selected: _split && _selected == u.room.id,
                           child: RoomRow(
+                            inArea: true,
                             use: u,
                             selected: _split && _selected == u.room.id,
                             onTap: () => _openRoom(u.room.id),
@@ -295,9 +304,26 @@ int _natural(String a, String b) {
   return x.length.compareTo(y.length);
 }
 
+const _otherArea = 'Other rooms';
+
+/// The order care areas are listed in; anything else after them.
+const _areaOrder = [
+  'Senior Living',
+  'Palliative Care',
+  'Differently-Abled Care',
+  'Children’s Home',
+  "Children's Home",
+  'Recovery Centre',
+  'Women’s Shelter',
+  "Women's Shelter",
+  'Common Spaces',
+];
+
+String _area(Room r) => r.block.trim().isEmpty ? _otherArea : r.block.trim();
+
 class _FloorHeader extends StatelessWidget {
-  const _FloorHeader({required this.floor, required this.uses});
-  final int? floor;
+  const _FloorHeader({required this.area, required this.uses});
+  final String area;
   final List<RoomUse> uses;
 
   @override
@@ -310,7 +336,9 @@ class _FloorHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 18, 24, 8),
       child: Row(
         children: [
-          Text(floorLabel(floor).toUpperCase(),
+          Icon(_areaIcon(area, uses), size: 18, color: AppColors.goldDeep),
+          const SizedBox(width: 8),
+          Text(area.toUpperCase(),
               style: text.labelMedium?.copyWith(
                   letterSpacing: 1.2,
                   color: AppColors.goldDeep,
@@ -395,3 +423,19 @@ void _showNeedsBed(BuildContext context) => showAppSheet<void>(
         );
       },
     );
+
+/// An icon for a care area: from its name, else from who its rooms are for.
+IconData _areaIcon(String area, List<RoomUse> uses) {
+  final a = area.toLowerCase();
+  if (a.contains('senior') || a.contains('elder')) return Icons.elderly_outlined;
+  if (a.contains('child')) return Icons.child_care_outlined;
+  if (a.contains('palliative')) return Icons.healing_outlined;
+  if (a.contains('abled') || a.contains('special') || a.contains('disab')) return Icons.accessible_outlined;
+  if (a.contains('recovery')) return Icons.self_improvement_outlined;
+  if (a.contains('women')) return Icons.woman_outlined;
+  if (a.contains('common') || a.contains('hall')) return Icons.groups_2_outlined;
+  for (final u in uses) {
+    if (u.room.careTypes.isNotEmpty) return u.room.careTypes.first.icon;
+  }
+  return Icons.meeting_room_outlined;
+}

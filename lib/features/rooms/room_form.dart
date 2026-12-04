@@ -92,9 +92,9 @@ class _RoomFormState extends State<_RoomForm> {
   }
 
   String get _hintName => switch (_kind) {
-        RoomKind.dormitory => 'Dormitory 1',
-        RoomKind.room => 'Room 12',
-        RoomKind.careRoom => 'Care room',
+        RoomKind.dormitory => 'Men’s Hall A',
+        RoomKind.room => 'Twin Room 1',
+        RoomKind.careRoom => 'Women’s Care Room',
         RoomKind.consultation => 'Doctor’s room',
         RoomKind.nursingStation => 'Nursing station',
         RoomKind.activityHall => 'Activity hall',
@@ -449,23 +449,37 @@ class BlockField extends StatefulWidget {
 }
 
 class _BlockFieldState extends State<BlockField> {
+  /// Care areas named so anyone understands them at a glance.
+  static const _standard = [
+    'Senior Living',
+    'Children’s Home',
+    'Palliative Care',
+    'Differently-Abled Care',
+    'Recovery Centre',
+    'Women’s Shelter',
+    'Common Spaces',
+  ];
+
+  List<String> get _options =>
+      {...widget.blocks, ..._standard}.toList();
+
   @override
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppTextField(
-            label: 'Building or wing',
-            hint: 'Leave empty if there is one building',
+            label: 'Care area',
+            hint: 'e.g. Senior Living, Children’s Home',
             controller: widget.controller,
             textCapitalization: TextCapitalization.words,
             onChanged: (_) => setState(() {}),
           ),
-          if (widget.blocks.isNotEmpty) ...[
+          ...[
             const SizedBox(height: AppSpacing.xs),
             ChoiceWrap<String>(
-              options: [for (final b in widget.blocks) ChoiceOption(b, b)],
+              options: [for (final b in _options) ChoiceOption(b, b)],
               selected: {
-                if (widget.blocks.contains(widget.controller.text.trim()))
+                if (_options.contains(widget.controller.text.trim()))
                   widget.controller.text.trim()
               },
               onChanged: (s) => setState(() => widget.controller.text = s.first),

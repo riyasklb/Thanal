@@ -93,7 +93,6 @@ class SideNav extends StatefulWidget {
 
   static const _itemHeight = 78.0;
   static const _gap = 8.0;
-  static const _step = _itemHeight + _gap;
 
   /// Where the gliding highlight sits (stays put while Profile is open).
   int get _mainSelected =>
@@ -116,6 +115,16 @@ class _SideNavState extends State<SideNav> {
 
   /// A hidden item below has a red count (so the "More" hint gets a dot).
   bool _badgeBelow = false;
+
+  /// Item height: shrinks (down to 62) so more of the menu fits on shorter
+  /// screens before it has to scroll.
+  double _h = SideNav._itemHeight;
+  double get _stepH => _h + SideNav._gap;
+
+  /// Room left at the top / bottom for the "⌃" and "More ⌄" hints, so an
+  /// item never sits half-hidden behind them.
+  static const _hintTop = 46.0;
+  static const _hintBottom = 54.0;
 
   List<SideNavItem> get items => widget.items;
   int get selectedIndex => widget.selectedIndex;
@@ -153,7 +162,7 @@ class _SideNavState extends State<SideNav> {
     final bottomEdge = m.pixels + m.viewportDimension;
     var badge = false;
     for (var i = 0; i < items.length - 1; i++) {
-      final mid = i * SideNav._step + SideNav._itemHeight / 2;
+      final mid = i * _stepH + _h / 2;
       if (mid > bottomEdge && items[i].badge > 0) badge = true;
     }
     if (up != _up || down != _down || badge != _badgeBelow) {
@@ -170,16 +179,16 @@ class _SideNavState extends State<SideNav> {
     final i = selectedIndex;
     if (!mounted || !_scroll.hasClients || i < 0 || i >= items.length - 1) return;
     final p = _scroll.position;
-    final top = i * SideNav._step;
-    final bottom = top + SideNav._itemHeight;
+    final top = i * _stepH;
+    final bottom = top + _h;
     double? to;
-    if (top < p.pixels) {
-      to = top - 8;
-    } else if (bottom > p.pixels + p.viewportDimension) {
-      to = bottom - p.viewportDimension + 16;
+    if (top < p.pixels + (_up ? _hintTop : 0)) {
+      to = top - _hintTop;
+    } else if (bottom > p.pixels + p.viewportDimension - (_down ? _hintBottom : 0)) {
+      to = bottom - p.viewportDimension + _hintBottom;
     }
     if (to == null) return;
-    to = to.clamp(0.0, p.maxScrollExtent);
+    to = _snap(to, p);
     animate
         ? _scroll.animateTo(to,
             duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic)
@@ -192,8 +201,31 @@ class _SideNavState extends State<SideNav> {
     HapticFeedback.selectionClick();
     final p = _scroll.position;
     final by = p.viewportDimension * 0.75;
-    _scroll.animateTo((p.pixels + (down ? by : -by)).clamp(0.0, p.maxScrollExtent),
+    _scroll.animateTo(_snap(p.pixels + (down ? by : -by), p),
         duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic);
+  }
+
+  /// A scroll position where the first item in view starts just below the
+  /// "⌃" hint — never cut in half behind it.
+  double _snap(double to, ScrollMetrics p) {
+    final max = p.maxScrollExtent;
+    if (to <= _stepH / 2) return 0;
+    if (to >= max - _stepH / 2) return max;
+    final k = ((to + _hintTop) / _stepH).round();
+    return (k * _stepH - _hintTop).clamp(0.0, max);
+  }
+
+  bool _snapping = false;
+
+  void _settle() {
+    if (_snapping || !_scroll.hasClients) return;
+    final p = _scroll.position;
+    final to = _snap(p.pixels, p);
+    if ((to - p.pixels).abs() < 1) return;
+    _snapping = true;
+    _scroll
+        .animateTo(to, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic)
+        .whenComplete(() => _snapping = false);
   }
 
   @override
@@ -203,7 +235,8 @@ class _SideNavState extends State<SideNav> {
       SideNav._lastMain = selectedIndex;
     }
 
-    Widget item(int i) => _Item(
+    Widget item(int i, {bool pinned = false}) => _Item(
+          height: pinned ? SideNav._itemHeight : _h,
           item: items[i],
           selected: i == selectedIndex,
           onTap: () {
@@ -242,7 +275,24 @@ class _SideNavState extends State<SideNav> {
           ),
           const SizedBox(height: 28),
           Expanded(
-            child: NotificationListener<ScrollMetricsNotification>(
+            child: LayoutBuilder(builder: (context, box) {
+            // Fit as many items as the height allows (never below 62).
+            final n = items.length - 1;
+            const full = SideNav._itemHeight + SideNav._gap;
+            if (n > 0 && box.maxHeight.isFinite) {
+              final fit = box.maxHeight / n - SideNav._gap;
+              if (fit >= 62) {
+                // Everything fits without scrolling.
+                _h = fit.clamp(62.0, SideNav._itemHeight);
+              } else {
+                // It scrolls: size items so whole ones fill the space above
+                // the "More" hint — none cut in half behind it.
+                final room = box.maxHeight - _hintBottom + SideNav._gap;
+                final k = (room / full).ceil().clamp(1, n);
+                _h = (room / k - SideNav._gap).clamp(62.0, SideNav._itemHeight);
+              }
+            }
+            return NotificationListener<ScrollMetricsNotification>(
               onNotification: (n) {
                 _measure(n.metrics);
                 return false;
@@ -250,6 +300,9 @@ class _SideNavState extends State<SideNav> {
               child: NotificationListener<ScrollNotification>(
               onNotification: (n) {
                 _measure(n.metrics);
+                if (n is ScrollEndNotification) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) => _settle());
+                }
                 return false;
               },
               child: Stack(
@@ -257,17 +310,27 @@ class _SideNavState extends State<SideNav> {
               // Items fade out at an edge only where more are hidden.
               ShaderMask(
                 blendMode: BlendMode.dstIn,
-                shaderCallback: (r) => LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    _up ? Colors.transparent : Colors.white,
-                    Colors.white,
-                    Colors.white,
-                    _down ? Colors.transparent : Colors.white,
-                  ],
-                  stops: const [0, 0.09, 0.82, 1],
-                ).createShader(r),
+                shaderCallback: (r) {
+                  // Fully hidden under a hint, then a short fade.
+                  final h = r.height <= 0 ? 1.0 : r.height;
+                  final a = _up ? (_hintTop - 10) / h : 0.0;
+                  final b = _up ? (_hintTop + 6) / h : 0.0;
+                  final c = _down ? 1 - (_hintBottom + 6) / h : 1.0;
+                  final d = _down ? 1 - (_hintBottom - 10) / h : 1.0;
+                  return LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      _up ? Colors.transparent : Colors.white,
+                      _up ? Colors.transparent : Colors.white,
+                      Colors.white,
+                      Colors.white,
+                      _down ? Colors.transparent : Colors.white,
+                      _down ? Colors.transparent : Colors.white,
+                    ],
+                    stops: [0, a, b, c, d, 1],
+                  ).createShader(r);
+                },
                 child: RawScrollbar(
                   controller: _scroll,
                   thumbVisibility: _up || _down,
@@ -284,10 +347,10 @@ class _SideNavState extends State<SideNav> {
                   AnimatedPositioned(
                     duration: const Duration(milliseconds: 420),
                     curve: Curves.easeOutCubic,
-                    top: _mainSelected * SideNav._step,
+                    top: _mainSelected * _stepH,
                     left: 0,
                     right: 0,
-                    height: SideNav._itemHeight,
+                    height: _h,
                     child: AnimatedOpacity(
                       duration: const Duration(milliseconds: 200),
                       opacity: _mainSelected == selectedIndex ? 1 : 0,
@@ -331,7 +394,8 @@ class _SideNavState extends State<SideNav> {
               ],
             ),
             ),
-            ),
+            );
+            }),
           ),
           if (items.isNotEmpty)
             SizedBox(
@@ -349,7 +413,7 @@ class _SideNavState extends State<SideNav> {
                       child: const GoldPill(),
                     ),
                   ),
-                  item(items.length - 1),
+                  item(items.length - 1, pinned: true),
                 ],
               ),
             ),
@@ -455,11 +519,13 @@ class _ScrollHintState extends State<_ScrollHint>
 
 class _Item extends StatelessWidget {
   const _Item({
+    required this.height,
     required this.item,
     required this.selected,
     required this.onTap,
   });
 
+  final double height;
   final SideNavItem item;
   final bool selected;
   final VoidCallback onTap;
@@ -467,6 +533,7 @@ class _Item extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = selected ? Colors.white : Colors.white.withValues(alpha: 0.88);
+    final compact = height < 72;
 
     return Semantics(
       button: true,
@@ -482,22 +549,22 @@ class _Item extends StatelessWidget {
           splashColor: Colors.white.withValues(alpha: 0.08),
           highlightColor: Colors.white.withValues(alpha: 0.04),
           child: SizedBox(
-            height: SideNav._itemHeight,
+            height: height,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 NavBadge(
                   count: item.badge,
                   child: Icon(selected ? item.activeIcon : item.icon,
-                      size: 28, color: color),
+                      size: compact ? 25 : 28, color: color),
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: compact ? 4 : 6),
                 Text(item.label,
                     maxLines: 1,
                     overflow: TextOverflow.fade,
                     softWrap: false,
                     style: GoogleFonts.inter(
-                        fontSize: 13,
+                        fontSize: compact ? 12.5 : 13,
                         fontWeight:
                             selected ? FontWeight.w700 : FontWeight.w500,
                         color: color)),

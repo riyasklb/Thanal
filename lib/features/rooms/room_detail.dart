@@ -10,6 +10,7 @@ import '../../core/widgets/toast.dart';
 import '../../data/models.dart';
 import '../../data/rooms/room.dart';
 import '../../state/app_scope.dart';
+import '../assets/room_assets.dart';
 import '../residents/resident_profile_screen.dart';
 import '../residents/widgets/profile_parts.dart';
 import '../shared/page_header.dart';
@@ -222,6 +223,7 @@ class RoomDetail extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
               child: Text(r.notes, style: text.bodyMedium),
             ),
+          RoomAssets(roomId: r.id),
           if (role.managesRooms && r.hasBeds && !r.closed)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),

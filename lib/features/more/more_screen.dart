@@ -27,6 +27,7 @@ import '../profile/my_profile_screen.dart';
 import '../staff/staff_screen.dart';
 import '../team/team_screen.dart';
 import '../visitors/visitors_screen.dart';
+import '../assets/assets_screen.dart';
 import '../events/events_screen.dart';
 
 /// What a role needs to see a module.
@@ -66,6 +67,7 @@ const _ready = {
   'Team',
   'Staff',
   'Donations & Sponsors',
+  'Assets',
 };
 
 const _groups = <(String, List<_Module>)>[
@@ -112,7 +114,9 @@ const _groups = <(String, List<_Module>)>[
   ('Operations', [
     _Module('Kitchen & Stores', 'Daily meals, inventory, low-stock alerts',
         Icons.restaurant_outlined, AppColors.sand, AppColors.warning),
-    _Module('Assets & Vehicles', 'Maintenance, insurance, renewals',
+    _Module('Assets', 'Furniture, appliances, repairs and servicing',
+        Icons.chair_outlined, AppColors.sand, AppColors.goldDeep),
+    _Module('Vehicles', 'Insurance, fitness, fuel and trips',
         Icons.local_shipping_outlined, AppColors.mist, AppColors.info,
         _Needs.admin),
     _Module('Purchases', 'Orders, vendors, bills',
@@ -586,6 +590,7 @@ class _ModuleRow extends StatelessWidget {
       key: ValueKey('module-${module.title}'),
       onTap: () => switch (module.title) {
         'Events' => EventsScreen.open(context),
+        'Assets' => AssetsScreen.open(context),
         'Visitors' => VisitorsScreen.open(context),
         'Visitor records' => VisitorRecordsScreen.open(context),
         'House overview' => OverviewScreen.open(context),

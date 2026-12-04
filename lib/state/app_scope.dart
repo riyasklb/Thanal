@@ -20,6 +20,7 @@ import 'updates_store.dart';
 import 'staff_store.dart';
 import 'team_store.dart';
 import 'chat_store.dart';
+import 'assets_store.dart';
 
 /// App-wide state: residents (via [ResidentsStore] over Supabase),
 /// the admission draft, and the house repository.
@@ -54,6 +55,8 @@ class AppState extends ChangeNotifier {
     events.audit = this.auth.log;
     updates.addListener(_dataChanged);
     updates.audit = this.auth.log;
+    assets.addListener(_dataChanged);
+    assets.audit = this.auth.log;
     this.guests.addListener(_dataChanged);
     this.staff.addListener(notifyListeners);
     this.auth.addListener(notifyListeners);
@@ -105,6 +108,7 @@ class AppState extends ChangeNotifier {
       quiet(profile.load()),
       quiet(team.load()),
       quiet(chat.loadInbox()),
+      quiet(assets.load()),
       quiet(staff.load()),
     ]);
     if (NetworkStatus.instance.online) {
@@ -131,12 +135,14 @@ class AppState extends ChangeNotifier {
       rooms.stop();
       events.stop();
       updates.stop();
+      assets.stop();
     } else {
       guests.start();
       store.start();
       if (auth.role.seesResidents) rooms.start();
       events.start();
       updates.start();
+      assets.start();
       if (auth.role.seesHealth) care.start();
       profile.start(id);
       team.start(id, auth.role);
@@ -192,6 +198,9 @@ class AppState extends ChangeNotifier {
 
   /// Staff chat: one-to-one and group conversations.
   final ChatStore chat = ChatStore();
+
+  /// Furniture, appliances, electronics: where, condition, repairs, servicing.
+  final AssetsStore assets = AssetsStore();
 
   List<Resident> get residents => store.items;
 
@@ -253,6 +262,8 @@ class AppState extends ChangeNotifier {
     staff.dispose();
     chat.removeListener(notifyListeners);
     chat.dispose();
+    assets.removeListener(_dataChanged);
+    assets.dispose();
     super.dispose();
   }
 }

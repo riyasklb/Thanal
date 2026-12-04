@@ -15,6 +15,7 @@ import '../events/events_screen.dart';
 import '../overview/overview_screen.dart';
 import '../../data/care/care_models.dart' show handoverEnabled;
 import '../care/care_today_screen.dart';
+import '../assets/assets_screen.dart';
 import '../chat/chats_screen.dart';
 import '../rooms/rooms_screen.dart';
 import '../search/global_search_screen.dart';
@@ -116,6 +117,12 @@ class _AppShellState extends State<AppShell> {
         // Given a checklist item, or put in charge of an event.
         AppScope.read(context).events.load();
         EventsScreen.open(_pushContext, eventId: tap.id);
+      case 'asset':
+        // An urgent repair (managers), or a problem you reported is fixed.
+        AppScope.read(context).assets.load();
+        if (Breakpoints.useSidebar(context)) setState(() => _openLabel = 'Assets');
+        AssetsScreen.open(_pushContext,
+            assetId: tap.id, fromMenu: Breakpoints.useSidebar(context));
     }
   }
 
@@ -181,7 +188,7 @@ class _AppShellState extends State<AppShell> {
   /// Home · Residents · Visitors · Donations · Staff · Profile — only what
   /// this role may use.
   static List<_SideEntry> _menuFor(AppRole role, List<_Tab> tabs,
-      {int teamBadge = 0, int chatBadge = 0}) {
+      {int teamBadge = 0, int chatBadge = 0, int assetBadge = 0}) {
     _SideEntry tab(_Tab t) =>
         _SideEntry(_side(_destination(t, teamBadge: teamBadge)), tab: t);
     return [
@@ -245,6 +252,14 @@ class _AppShellState extends State<AppShell> {
             badge: chatBadge),
         open: (c) => ChatsScreen.open(c, fromMenu: true),
       ),
+      _SideEntry(
+        SideNavItem(
+            label: 'Assets',
+            icon: Icons.chair_outlined,
+            activeIcon: Icons.chair_rounded,
+            badge: assetBadge),
+        open: (c) => AssetsScreen.open(c, fromMenu: true),
+      ),
       tab(_Tab.profile),
     ];
   }
@@ -290,7 +305,10 @@ class _AppShellState extends State<AppShell> {
     final Widget scaffold;
     if (Breakpoints.useSidebar(context)) {
       final menu = _menuFor(role, tabs,
-          teamBadge: app.team.badge, chatBadge: app.chat.unreadChats);
+          teamBadge: app.team.badge,
+          chatBadge: app.chat.unreadChats,
+          // Problems waiting: only for the people who fix them.
+          assetBadge: role.managesRooms ? app.assets.badge : 0);
       // Home's photo runs under the status bar: light icons there.
       final onHome = tabs[_index] == _Tab.home && _depth == 0;
       scaffold = AnnotatedRegion<SystemUiOverlayStyle>(

@@ -14,6 +14,8 @@
 //   { kind: "event_task", id, by }        a checklist item given -> that person
 //   { kind: "event_in_charge", id, by }   put in charge of an event -> that person
 //   { kind: "chat", id }                  a chat message -> the other members
+//   { kind: "asset_issue", id }           an urgent problem with a thing -> admins & managers
+//   { kind: "asset_fixed", id }           a reported problem fixed -> the person who reported it
 //
 // Lock-screen text never names a resident or their condition or medicine:
 // tablets lie on desks. The notification says *that* something needs
@@ -226,6 +228,41 @@ async function compose(kind: string, input: Record<string, unknown>): Promise<Pu
         skip: m.sender,
         // One banner per chat, updated as messages come in.
         tag: `chat-${m.thread_id}`,
+      };
+    }
+    case "asset_issue":
+    case "asset_fixed": {
+      const { data: i } = await admin
+        .from("asset_issues")
+        .select("id, asset_id, urgency, status, reported_by, resolved_by, assets(name, room_label, place)")
+        .eq("id", String(input.id))
+        .maybeSingle();
+      // deno-lint-ignore no-explicit-any
+      const a = (i as any)?.assets;
+      if (!i || !a) return null;
+      const where = a.room_label || a.place;
+      const thing = clip(a.name ?? "Something", 40);
+      if (kind === "asset_issue") {
+        if (i.urgency !== "urgent" || i.status !== "open") return null;
+        const who = await nameOf(i.reported_by);
+        return {
+          title: `Urgent repair · ${thing}`,
+          body: `${who} reported a problem${where ? ` (${clip(where, 40)})` : ""}. Tap to see it.`,
+          data: { kind: "asset", id: String(i.asset_id) },
+          roles: ["super_admin", "manager"],
+          skip: i.reported_by,
+          tag: `asset-${i.asset_id}`,
+        };
+      }
+      if (i.status !== "fixed" || !i.reported_by) return null;
+      const by = await nameOf(i.resolved_by);
+      return {
+        title: `Fixed · ${thing}`,
+        body: `${by} marked the problem you reported as fixed.`,
+        data: { kind: "asset", id: String(i.asset_id) },
+        userIds: [i.reported_by],
+        skip: i.resolved_by,
+        tag: `asset-${i.asset_id}`,
       };
     }
     case "test":

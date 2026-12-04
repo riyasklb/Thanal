@@ -165,13 +165,19 @@ class _SideNavState extends State<SideNav> {
       final mid = i * _stepH + _h / 2;
       if (mid > bottomEdge && items[i].badge > 0) badge = true;
     }
-    if (up != _up || down != _down || badge != _badgeBelow) {
+    if (up == _up && down == _down && badge == _badgeBelow) return;
+    // Scroll metrics arrive while the screen is still being laid out:
+    // changing the menu then would rebuild it out of turn. Do it right
+    // after the frame instead.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (up == _up && down == _down && badge == _badgeBelow) return;
       setState(() {
         _up = up;
         _down = down;
         _badgeBelow = badge;
       });
-    }
+    });
   }
 
   /// Keeps the open section in view (e.g. Team opened from Home).
@@ -295,6 +301,11 @@ class _SideNavState extends State<SideNav> {
             return NotificationListener<ScrollMetricsNotification>(
               onNotification: (n) {
                 _measure(n.metrics);
+                // The menu's size changed (rotation, keyboard): line the
+                // items up again so none sits half-hidden.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _settle();
+                });
                 return false;
               },
               child: NotificationListener<ScrollNotification>(

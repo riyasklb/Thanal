@@ -7,6 +7,7 @@ import '../../state/app_scope.dart';
 import '../care/care_sheets.dart';
 import '../events/event_parts.dart' show eventDateLine;
 import '../events/events_screen.dart';
+import '../donors/donor_profile_screen.dart';
 import '../donors/donors_screen.dart';
 import '../medication/medication_round_screen.dart';
 import '../residents/resident_profile_screen.dart';
@@ -25,7 +26,11 @@ String _clock(DateTime t) => Formatters.timeOfDay(t.hour, t.minute);
 List<AttentionItem> shiftNotices(AppState app, DateTime now) {
   final role = app.auth.role;
   final today = _day(now);
-  final out = <AttentionItem>[..._requests(app), ..._events(app, now)];
+  final out = <AttentionItem>[
+    ..._specialDonors(app),
+    ..._requests(app),
+    ..._events(app, now),
+  ];
 
   if (role.seesCare) {
     out
@@ -428,6 +433,39 @@ List<AttentionItem> _visitors(AppState app, DateTime now) {
     ));
   }
   return out;
+}
+
+// --------------------------------------------------- donors' special days
+
+/// A donor who came today on their birthday, anniversary or another day
+/// that matters to them — for everyone, so whoever meets them can wish
+/// them (or be gentle, on a memorial day).
+List<AttentionItem> _specialDonors(AppState app) {
+  final role = app.auth.role;
+  return [
+    for (final v in app.guests.specialToday)
+      AttentionItem(
+        title: v.happy.isEmpty
+            ? '${v.who} is here on a day of remembrance'
+            : '${v.who} is here — ${v.what} today ${v.emoji}',
+        detail: [
+          v.happy.isEmpty
+              ? 'Please be gentle and kind with them today'
+              : 'Please wish them when you meet them',
+          if (v.happy.length > 1) 'also ${v.happy.skip(1).map((d) => d.title).join(', ')}',
+          if (v.sombre && v.happy.isNotEmpty) 'also a day of remembrance',
+        ].join(' · '),
+        urgency: v.stillHere ? Urgency.today : Urgency.upcoming,
+        icon: v.happy.isEmpty ? Icons.local_florist_outlined : Icons.cake_outlined,
+        when: v.stillHere ? 'Here now' : 'Came at ${_clock(v.checkIn)}',
+        actionLabel: role.seesDonations ? 'Profile' : (role.seesVisitors ? 'View' : null),
+        open: role.seesDonations
+            ? (c) => DonorProfileScreen.open(c, v.donorId)
+            : role.seesVisitors
+                ? (c) => VisitorsScreen.open(c)
+                : null,
+      ),
+  ];
 }
 
 // -------------------------------------------------------------- donations

@@ -10,6 +10,7 @@ import '../../core/widgets/floating_nav_bar.dart';
 import '../../core/widgets/side_nav.dart';
 import '../../data/auth/app_role.dart';
 import '../../state/app_scope.dart';
+import '../donors/donor_profile_screen.dart';
 import '../donors/donors_screen.dart';
 import '../events/events_screen.dart';
 import '../overview/overview_screen.dart';
@@ -117,6 +118,10 @@ class _AppShellState extends State<AppShell> {
         // Given a checklist item, or put in charge of an event.
         AppScope.read(context).events.load();
         EventsScreen.open(_pushContext, eventId: tap.id);
+      case 'donor' when role.seesDonations:
+        // A donor arrived on their birthday or another special day.
+        AppScope.read(context).guests.load(quiet: true);
+        DonorProfileScreen.open(_pushContext, tap.id ?? '');
       case 'asset':
         // An urgent repair (managers), or a problem you reported is fixed.
         AppScope.read(context).assets.load();

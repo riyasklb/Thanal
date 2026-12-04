@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../api/residents_api.dart' show ApiException;
 import 'donor.dart';
 import 'guest_visit.dart';
+import 'special_visit.dart';
 
 /// Guests at the gate, donations and donor profiles on Supabase
 /// (`guest_visits`, `donors`). Visitor pass numbers and receipt numbers are
@@ -366,6 +367,17 @@ class GuestsApi {
   }
 
   // ---------------------------------------------------------------- Donors
+
+  /// Donors who came today on their birthday or another special day —
+  /// every login can see this short list.
+  Future<List<SpecialVisit>> specialToday() async {
+    try {
+      final rows = await _db.rpc('donors_here_today') as List;
+      return [for (final r in rows.cast<Map<String, dynamic>>()) SpecialVisit.fromRow(r)];
+    } catch (_) {
+      return const [];
+    }
+  }
 
   /// Empty for roles that can't see donor profiles (nurses).
   Future<List<Donor>> listDonors() async {

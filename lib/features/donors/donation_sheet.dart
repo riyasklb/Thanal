@@ -69,9 +69,8 @@ class _DonationFormState extends State<_DonationForm> {
   MealSlot? _meal;
   DateTime _received = DateTime.now();
   DateTime _serveOn = DateTime.now();
-  bool _saveProfile = false;
-  bool _consent = false;
   bool _thank = true;
+  final _extras = ProfileExtras();
 
   @override
   void initState() {
@@ -94,7 +93,6 @@ class _DonationFormState extends State<_DonationForm> {
       _donor = d;
       _name.text = d.organisation.isNotEmpty ? d.organisation : d.name;
       _phone.text = d.phone;
-      _saveProfile = false;
     }
 
     notify ? setState(apply) : apply();
@@ -114,10 +112,6 @@ class _DonationFormState extends State<_DonationForm> {
         if (_kind == _Kind.items && _items.isEmpty) 'what came',
         if (_phoneValue.isNotEmpty && _phoneValue.length != 10)
           'a 10-digit phone',
-        if (_donor == null && _saveProfile && _name.text.trim().length < 2)
-          'a name for the profile',
-        if (_donor == null && _saveProfile && !_consent)
-          'their OK to save a profile',
       ];
 
   String get _refLabel => switch (_kind) {
@@ -236,6 +230,16 @@ class _DonationFormState extends State<_DonationForm> {
               title: 'THIS NUMBER HAS A PROFILE',
               actionLabel: 'Use it',
               onAction: () => _use(match),
+            ),
+          ],
+          if (_name.text.trim().isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            ProfileExtrasEditor(
+              extras: _extras,
+              name: _name.text,
+              existing: profileFor(AppScope.of(context).guests,
+                  name: _name.text, phone: _phoneValue),
+              onChanged: () => setState(() {}),
             ),
           ],
         ],
@@ -400,13 +404,17 @@ class _DonationFormState extends State<_DonationForm> {
           controller: _notes,
           maxLines: 2,
         ),
-        if (_donor == null && match == null) ...[
+        // The new-profile card above already says a profile will be made.
+        if (_donor == null &&
+            (_name.text.trim().isEmpty ||
+                profileFor(AppScope.of(context).guests,
+                        name: _name.text, phone: _phoneValue) !=
+                    null)) ...[
           const SizedBox(height: AppSpacing.md),
-          SaveDonorToggle(
-            value: _saveProfile,
-            consent: _consent,
-            onChanged: (v) => setState(() => _saveProfile = v),
-            onConsent: (v) => setState(() => _consent = v),
+          TrackedOnProfile(
+            existing: profileFor(AppScope.of(context).guests,
+                name: _name.text, phone: _phoneValue),
+            name: _name.text,
           ),
         ],
         if (_canThank) ...[
@@ -440,11 +448,10 @@ class _DonationFormState extends State<_DonationForm> {
                   }
                   if (!context.mounted) return;
                   final guests = AppScope.read(context).guests;
-                  var donorId = _donor?.id;
-                  if (_donor == null && _saveProfile) {
-                    final g = _build(null);
-                    donorId = (await guests.saveDonor(donorFromVisit(g))).id;
-                  }
+                  // Every gift is kept on a donor profile.
+                  final donorId =
+                      await ensureDonorFor(guests, _build(null),
+                          picked: _donor, extras: _extras);
                   final saved = await guests.recordGift(_build(donorId));
                   if (!context.mounted) return;
                   Navigator.pop(context);

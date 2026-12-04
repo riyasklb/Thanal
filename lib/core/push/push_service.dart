@@ -61,6 +61,10 @@ class PushService {
   /// being read) — it is then not shown in the app.
   bool Function(PushTap tap)? onScreen;
 
+  /// A notification arrived while Thanal is open (to refresh what it is
+  /// about, e.g. the bell panel).
+  void Function(PushTap tap)? onReceived;
+
   /// Where push setup got to on this device, in plain words
   /// ("On", "Off — notifications are blocked in Android settings", …).
   final status = ValueNotifier<String>('Not started');
@@ -270,12 +274,19 @@ class PushService {
     final n = m.notification;
     if (n == null) return;
     final tap = PushTap.from(m);
+    if (tap != null) onReceived?.call(tap);
     if (tap != null && (onScreen?.call(tap) ?? false)) return;
     unawaited(_toPanel(m));
     showToast(
       n.body ?? '',
       title: n.title,
-      tone: m.data['urgent'] == 'true' ? ToastTone.warning : ToastTone.info,
+      tone: m.data['urgent'] == 'true'
+          ? ToastTone.warning
+          : m.data['kind'] == 'donor'
+              ? ToastTone.celebrate
+              : ToastTone.info,
+      // A donor's special day: keep it on screen long enough to read.
+      duration: m.data['kind'] == 'donor' ? const Duration(seconds: 10) : null,
       actionLabel: tap == null ? null : 'Open',
       onAction: tap == null ? null : () => opened.value = tap,
     );

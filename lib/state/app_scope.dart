@@ -67,6 +67,11 @@ class AppState extends ChangeNotifier {
     // A chat already open on screen doesn't pop up again.
     PushService.instance.onScreen =
         (t) => t.kind == 'chat' && t.id != null && t.id == chat.activeThread;
+    // A donor arrived on their special day: put it in the bell panel now
+    // (nurses and staff don't get live gate updates).
+    PushService.instance.onReceived = (t) {
+      if (t.kind == 'donor') this.guests.loadSpecial();
+    };
     this.team.audit = this.auth.log;
     this.quick.refresh();
     this.profile.audit = this.auth.log;

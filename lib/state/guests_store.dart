@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
 import '../data/guests/donor.dart';
 import '../data/guests/guest_visit.dart';
 import '../data/guests/guests_api.dart';
+import '../data/guests/special_visit.dart';
 
 /// Cache over [GuestsApi] (Supabase) — guests, donors, sponsors and groups
 /// visiting the house (not a particular resident). Loaded after sign-in,
@@ -27,6 +28,14 @@ class GuestsStore extends ChangeNotifier {
   Timer? _debounce;
 
   List<GuestVisit> get all => _items.values.toList();
+
+  /// Donors here today on a special day (for everyone's bell panel).
+  List<SpecialVisit> specialToday = const [];
+
+  Future<void> loadSpecial() async {
+    specialToday = await api.specialToday();
+    notifyListeners();
+  }
 
   Future<void> load({bool quiet = false}) async {
     if (!quiet) {
@@ -52,6 +61,7 @@ class GuestsStore extends ChangeNotifier {
       _donors
         ..clear()
         ..addAll(kept);
+      specialToday = await api.specialToday();
       loaded = true;
       error = null;
     } catch (e) {

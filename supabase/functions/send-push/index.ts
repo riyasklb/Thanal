@@ -16,6 +16,7 @@
 //   { kind: "chat", id }                  a chat message -> the other members
 //   { kind: "asset_issue", id }           an urgent problem with a thing -> admins & managers
 //   { kind: "asset_fixed", id }           a reported problem fixed -> the person who reported it
+//   { kind: "donor_special", id }         a donor arrives on their birthday etc. -> everyone
 //
 // Lock-screen text never names a resident or their condition or medicine:
 // tablets lie on desks. The notification says *that* something needs
@@ -48,6 +49,10 @@ const admin = createClient(
 );
 
 const CARE_TEAM: Role[] = ["super_admin", "manager", "nurse"];
+const EVERYONE: Role[] = ["super_admin", "manager", "nurse", "front_office", "staff"];
+
+/** A day to remember quietly, not to celebrate. */
+const SOMBRE = /memorial|remembrance|death|passed|ormma|shraddh|sraddh|chaatham|in memory/i;
 const SHIFT: Record<string, string> = {
   morning: "morning",
   evening: "evening",
@@ -263,6 +268,48 @@ async function compose(kind: string, input: Record<string, unknown>): Promise<Pu
         userIds: [i.reported_by],
         skip: i.resolved_by,
         tag: `asset-${i.asset_id}`,
+      };
+    }
+    case "donor_special": {
+      const { data: v } = await admin
+        .from("guest_visits")
+        .select("id, donor_id, in_person, donors(id, name, organisation)")
+        .eq("id", Number(input.id))
+        .maybeSingle();
+      // deno-lint-ignore no-explicit-any
+      const d = (v as any)?.donors;
+      if (!v || !d || v.in_person === false) return null;
+      const { data: days } = await admin.rpc("donor_special_today", { p_donor: d.id });
+      const list = (days ?? []) as { kind: string; title: string; turning?: number | null }[];
+      if (list.length === 0) return null;
+      const who = clip((d.organisation || d.name || "A donor").trim(), 40);
+      const happy = list.filter((o) => !(o.kind === "remember" && SOMBRE.test(o.title)));
+      const sombre = list.length > happy.length;
+      const first = happy[0];
+      let title: string;
+      if (!first) {
+        title = `🕯️ ${who} is here on a day of remembrance`;
+      } else if (first.kind === "birthday") {
+        title = `🎂 ${who} is here on their ${first.title}${first.turning ? ` (${first.turning})` : ""}!`;
+      } else if (first.kind === "anniversary") {
+        title = `💐 ${who} is here on their wedding anniversary${first.turning ? ` (${first.turning} years)` : ""}`;
+      } else if (first.kind === "family") {
+        title = `🎂 ${who} is here — it’s ${clip(first.title, 40)} today`;
+      } else {
+        title = `✨ ${who} is here on a special day — ${clip(first.title, 40)}`;
+      }
+      const also = happy.slice(1).map((o) => o.title);
+      const body = [
+        first ? "Please wish them when you meet them." : "Please be gentle and kind with them today.",
+        also.length ? `Also today: ${also.join(", ")}.` : "",
+        first && sombre ? "It is also a day of remembrance for them." : "",
+      ].filter(Boolean).join(" ");
+      return {
+        title,
+        body,
+        data: { kind: "donor", id: String(d.id) },
+        roles: EVERYONE,
+        tag: `donor-special-${d.id}`,
       };
     }
     case "test":

@@ -177,8 +177,7 @@ class _GuestFormState extends State<_GuestForm> {
   late DateTime _date = DateTime.now().add(const Duration(days: 1));
   TimeOfDay _time = const TimeOfDay(hour: 11, minute: 0);
   Donor? _donor;
-  bool _saveProfile = false;
-  bool _consent = false;
+  final _extras = ProfileExtras();
 
   @override
   void initState() {
@@ -193,7 +192,6 @@ class _GuestFormState extends State<_GuestForm> {
       _name.text = d.name;
       _phone.text = d.phone;
       _org.text = d.organisation;
-      _saveProfile = false;
     }
 
     notify ? setState(apply) : apply();
@@ -233,8 +231,6 @@ class _GuestFormState extends State<_GuestForm> {
           (int.tryParse(_amount.text) ?? 0) <= 0)
         'the amount',
       if (!widget.booking && _escort == null) 'who escorts them',
-      if (_donor == null && _saveProfile && !_consent)
-        'their OK to save a profile',
     ];
   }
 
@@ -394,6 +390,17 @@ class _GuestFormState extends State<_GuestForm> {
               onAction: () => _useDonor(phoneMatch),
             ),
           ],
+          if (_donor == null && (_name.text.trim().isNotEmpty || _org.text.trim().isNotEmpty)) ...[
+            const SizedBox(height: AppSpacing.md),
+            ProfileExtrasEditor(
+              extras: _extras,
+              name: _org.text.trim().isNotEmpty ? _org.text : _name.text,
+              existing: profileFor(AppScope.of(context).guests,
+                  name: _org.text.trim().isNotEmpty ? _org.text : _name.text,
+                  phone: _phone.text),
+              onChanged: () => setState(() {}),
+            ),
+          ],
           ..._purposeFields(context, p),
           if (widget.booking) ...[
             const SizedBox(height: AppSpacing.md),
@@ -430,13 +437,17 @@ class _GuestFormState extends State<_GuestForm> {
             controller: _notes,
             maxLines: 2,
           ),
-          if (_donor == null && phoneMatch == null) ...[
+          if (_donor == null &&
+              profileFor(AppScope.of(context).guests,
+                      name: _org.text.trim().isNotEmpty ? _org.text : _name.text,
+                      phone: _phone.text) !=
+                  null) ...[
             const SizedBox(height: AppSpacing.md),
-            SaveDonorToggle(
-              value: _saveProfile,
-              consent: _consent,
-              onChanged: (v) => setState(() => _saveProfile = v),
-              onConsent: (v) => setState(() => _consent = v),
+            TrackedOnProfile(
+              existing: profileFor(AppScope.of(context).guests,
+                  name: _org.text.trim().isNotEmpty ? _org.text : _name.text,
+                  phone: _phone.text),
+              name: _org.text.trim().isNotEmpty ? _org.text : _name.text,
             ),
           ],
         ],
@@ -462,12 +473,10 @@ class _GuestFormState extends State<_GuestForm> {
                   }
                   if (!context.mounted) return;
                   final guests = AppScope.read(context).guests;
-                  String? donorId;
-                  if (_donor == null && _saveProfile) {
-                    donorId = (await guests
-                            .saveDonor(donorFromVisit(_build())))
-                        .id;
-                  }
+                  // Every visit is kept on a donor profile.
+                  final donorId =
+                      await ensureDonorFor(guests, _build(),
+                      picked: _donor, extras: _extras);
                   if (widget.booking) {
                     final g = await guests.book(_build(donorId));
                     if (!context.mounted) return;
@@ -735,9 +744,6 @@ class _CheckOutGuestFormState extends State<_CheckOutGuestForm> {
   late PayMode _pay = widget.guest.payMode ?? PayMode.upi;
   final _notes = TextEditingController();
   late bool _thank = widget.guest.phone.length == 10;
-  bool _saveProfile = false;
-  bool _consent = false;
-  late bool _addToMatch = true;
 
   @override
   void dispose() {
@@ -752,10 +758,6 @@ class _CheckOutGuestFormState extends State<_CheckOutGuestForm> {
     final g = widget.guest;
     final p = g.purpose;
     final text = Theme.of(context).textTheme;
-    final match = g.donorId == null
-        ? AppScope.of(context).guests.donorByPhone(g.phone)
-        : null;
-    final blocked = g.donorId == null && match == null && _saveProfile && !_consent;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -819,33 +821,16 @@ class _CheckOutGuestFormState extends State<_CheckOutGuestForm> {
         ],
         if (g.donorId == null) ...[
           const SizedBox(height: AppSpacing.md),
-          if (match != null)
-            SwitchRow(
-              title: 'Add to ${match.who}’s record',
-              subtitle: 'This phone number already has a donor profile.',
-              value: _addToMatch,
-              onChanged: (v) => setState(() => _addToMatch = v),
-            )
-          else
-            SaveDonorToggle(
-              value: _saveProfile,
-              consent: _consent,
-              onChanged: (v) => setState(() => _saveProfile = v),
-              onConsent: (v) => setState(() => _consent = v),
-            ),
-        ],
-        if (blocked)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text('Tick that they agreed, or turn off saving.',
-                textAlign: TextAlign.center,
-                style: text.bodySmall?.copyWith(color: AppColors.warning)),
+          TrackedOnProfile(
+            existing: profileFor(AppScope.of(context).guests, name: g.who, phone: g.phone),
+            name: g.who,
           ),
+        ],
         const SizedBox(height: AppSpacing.lg),
         AsyncButton(
           label: 'Check out',
           icon: Icons.logout_rounded,
-          onPressed: blocked ? null : () async {
+          onPressed: () async {
             final amount = int.tryParse(_amount.text) ?? 0;
             if (!await confirmBigAmount(context, amount)) return;
             if (!context.mounted) return;
@@ -858,11 +843,9 @@ class _CheckOutGuestFormState extends State<_CheckOutGuestForm> {
               servings: int.tryParse(_servings.text),
               notes: _notes.text.trim(),
             );
-            if (match != null && _addToMatch) {
-              await guests.linkDonor(done.id, match.id);
-            } else if (match == null && g.donorId == null && _saveProfile) {
-              final d = await guests.saveDonor(donorFromVisit(done));
-              await guests.linkDonor(done.id, d.id);
+            // Every visit is kept on a donor profile.
+            if (g.donorId == null) {
+              await guests.linkDonor(done.id, await ensureDonorFor(guests, done));
             }
             if (!context.mounted) return;
             Navigator.pop(context);
